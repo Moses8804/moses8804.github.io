@@ -241,7 +241,8 @@ async def create_product(product: ProductCreate, admin: dict = Depends(get_admin
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.products.insert_one(product_data)
-    del product_data["_id"] if "_id" in product_data else None
+    if "_id" in product_data:
+        del product_data["_id"]
     return product_data
 
 @api_router.put("/admin/products/{product_id}")
