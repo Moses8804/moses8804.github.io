@@ -3,7 +3,7 @@ import sys
 import json
 from datetime import datetime
 
-class CleanCareAPITester:
+class GoldenLadiesAPITester:
     def __init__(self, base_url="https://shop-online-184.preview.emergentagent.com"):
         self.base_url = base_url
         self.token = None
@@ -12,8 +12,11 @@ class CleanCareAPITester:
         self.tests_passed = 0
         self.user_id = None
         self.admin_user_id = None
-        self.created_product_id = None
-        self.created_order_id = None
+        self.created_plan_id = None
+        self.created_investment_id = None
+        self.created_deposit_id = None
+        self.created_withdrawal_id = None
+        self.kyc_id = None
 
     def run_test(self, name, method, endpoint, expected_status, data=None, headers=None):
         """Run a single API test"""
@@ -27,13 +30,13 @@ class CleanCareAPITester:
         
         try:
             if method == 'GET':
-                response = requests.get(url, headers=test_headers, timeout=10)
+                response = requests.get(url, headers=test_headers, timeout=15)
             elif method == 'POST':
-                response = requests.post(url, json=data, headers=test_headers, timeout=10)
+                response = requests.post(url, json=data, headers=test_headers, timeout=15)
             elif method == 'PUT':
-                response = requests.put(url, json=data, headers=test_headers, timeout=10)
+                response = requests.put(url, json=data, headers=test_headers, timeout=15)
             elif method == 'DELETE':
-                response = requests.delete(url, headers=test_headers, timeout=10)
+                response = requests.delete(url, headers=test_headers, timeout=15)
 
             success = response.status_code == expected_status
             if success:
@@ -67,13 +70,13 @@ class CleanCareAPITester:
         return success
 
     def test_admin_login(self):
-        """Test admin login"""
+        """Test admin login with provided credentials"""
         success, response = self.run_test(
             "Admin Login",
             "POST",
             "auth/login",
             200,
-            data={"email": "admin@cleancare.com", "password": "admin123"}
+            data={"email": "admin@goldenladies.com", "password": "admin123"}
         )
         if success and 'token' in response:
             self.admin_token = response['token']
@@ -83,7 +86,7 @@ class CleanCareAPITester:
         return False
 
     def test_user_registration(self):
-        """Test user registration"""
+        """Test user registration with referral system"""
         test_email = f"test_user_{datetime.now().strftime('%H%M%S')}@test.com"
         success, response = self.run_test(
             "User Registration",
@@ -91,9 +94,9 @@ class CleanCareAPITester:
             "auth/register",
             200,
             data={
-                "name": "Test User",
                 "email": test_email,
                 "password": "testpass123",
+                "full_name": "Test User",
                 "phone": "1234567890"
             }
         )
@@ -101,51 +104,247 @@ class CleanCareAPITester:
             self.token = response['token']
             self.user_id = response['user']['id']
             print(f"   User registered with ID: {self.user_id}")
+            print(f"   Referral code: {response['user'].get('referral_code')}")
+            return True
+        return False
+
+    def test_user_login(self):
+        """Test user login"""
+        # Use the registered user email
+        test_email = f"test_user_{datetime.now().strftime('%H%M%S')}@test.com"
+        success, response = self.run_test(
+            "User Login",
+            "POST",
+            "auth/login",
+            200,
+            data={"email": test_email, "password": "testpass123"}
+        )
+        return success
+
+    def test_get_me(self):
+        """Test getting current user info"""
+        if not self.token:
+            return False
+        
+        success, response = self.run_test(
+            "Get Current User",
+            "GET",
+            "auth/me",
+            200,
+            headers={"Authorization": f"Bearer {self.token}"}
+        )
+        if success and response.get('id') == self.user_id:
+            print(f"   User balance ZAR: R{response.get('balance_zar', 0)}")
+            print(f"   User balance USDT: {response.get('balance_usdt', 0)} USDT")
+            return True
+        return False
+
+    def test_get_investment_plans(self):
+        """Test getting investment plans"""
+        success, response = self.run_test(
+            "Get Investment Plans",
+            "GET",
+            "plans",
+            200
+        )
+        if success and isinstance(response, list) and len(response) > 0:
+            print(f"   Found {len(response)} investment plans")
+            zar_plans = [p for p in response if p.get('currency') == 'ZAR']
+            usdt_plans = [p for p in response if p.get('currency') == 'USDT']
+            print(f"   ZAR plans: {len(zar_plans)}, USDT plans: {len(usdt_plans)}")
+            return True
+        return False
+
+    def test_get_plan_by_id(self):
+        """Test getting specific investment plan"""
+        # First get plans to get an ID
+        success, plans = self.run_test("Get Plans for ID Test", "GET", "plans", 200)
+        if success and plans and len(plans) > 0:
+            plan_id = plans[0]['id']
+            success, response = self.run_test(
+                "Get Plan by ID",
+                "GET",
+                f"plans/{plan_id}",
+                200
+            )
+            return success and response.get('id') == plan_id
+        return False
+
+    def test_kyc_submit(self):
+        """Test KYC submission"""
+        if not self.token:
+            return False
+        
+        success, response = self.run_test(
+            "Submit KYC",
+            "POST",
+            "kyc/submit",
+            200,
+            data={
+                "id_type": "national_id",
+                "id_number": "1234567890123",
+                "id_front_image": "base64_image_data_front",
+                "id_back_image": "base64_image_data_back",
+                "selfie_image": "base64_selfie_data"
+            },
+            headers={"Authorization": f"Bearer {self.token}"}
+        )
+        if success and 'kyc_id' in response:
+            self.kyc_id = response['kyc_id']
+            print(f"   KYC submitted with ID: {self.kyc_id}")
+            return True
+        return False
+
+    def test_kyc_status(self):
+        """Test getting KYC status"""
+        if not self.token:
+            return False
+        
+        success, response = self.run_test(
+            "Get KYC Status",
+            "GET",
+            "kyc/status",
+            200,
+            headers={"Authorization": f"Bearer {self.token}"}
+        )
+        if success and 'kyc_status' in response:
+            print(f"   KYC status: {response['kyc_status']}")
+            return True
+        return False
+
+    def test_get_payment_details(self):
+        """Test getting deposit payment details"""
+        if not self.token:
+            return False
+        
+        success, response = self.run_test(
+            "Get Payment Details",
+            "GET",
+            "deposits/payment-details",
+            200,
+            headers={"Authorization": f"Bearer {self.token}"}
+        )
+        if success and 'bank_transfer' in response and 'minimum_deposit' in response:
+            print(f"   Min deposit ZAR: R{response['minimum_deposit']['ZAR']}")
+            print(f"   Min deposit USDT: {response['minimum_deposit']['USDT']} USDT")
+            return True
+        return False
+
+    def test_create_deposit(self):
+        """Test creating a deposit"""
+        if not self.token:
+            return False
+        
+        success, response = self.run_test(
+            "Create Deposit",
+            "POST",
+            "deposits",
+            200,
+            data={
+                "amount": 500,  # Above R200 minimum
+                "currency": "ZAR",
+                "payment_method": "bank_transfer",
+                "transaction_reference": "TEST123456"
+            },
+            headers={"Authorization": f"Bearer {self.token}"}
+        )
+        if success and 'deposit_id' in response:
+            self.created_deposit_id = response['deposit_id']
+            print(f"   Deposit created with ID: {self.created_deposit_id}")
+            return True
+        return False
+
+    def test_get_user_deposits(self):
+        """Test getting user deposits"""
+        if not self.token:
+            return False
+        
+        success, response = self.run_test(
+            "Get User Deposits",
+            "GET",
+            "deposits",
+            200,
+            headers={"Authorization": f"Bearer {self.token}"}
+        )
+        if success and isinstance(response, list):
+            print(f"   User has {len(response)} deposits")
+            return True
+        return False
+
+    def test_get_withdrawal_fee(self):
+        """Test getting withdrawal fee info"""
+        success, response = self.run_test(
+            "Get Withdrawal Fee",
+            "GET",
+            "withdrawal-fee",
+            200
+        )
+        if success and 'fee_percentage' in response:
+            print(f"   Withdrawal fee: {response['fee_percentage']}%")
+            return True
+        return False
+
+    def test_create_withdrawal_without_kyc(self):
+        """Test creating withdrawal without KYC (should fail)"""
+        if not self.token:
+            return False
+        
+        success, response = self.run_test(
+            "Create Withdrawal (No KYC)",
+            "POST",
+            "withdrawals",
+            403,  # Should fail due to KYC requirement
+            data={
+                "amount": 100,
+                "currency": "ZAR",
+                "payment_method": "bank_transfer",
+                "bank_name": "FNB",
+                "account_number": "1234567890",
+                "account_holder": "Test User"
+            },
+            headers={"Authorization": f"Bearer {self.token}"}
+        )
+        return success  # Success means it correctly returned 403
+
+    def test_get_referral_info(self):
+        """Test getting referral information"""
+        if not self.token:
+            return False
+        
+        success, response = self.run_test(
+            "Get Referral Info",
+            "GET",
+            "referrals",
+            200,
+            headers={"Authorization": f"Bearer {self.token}"}
+        )
+        if success and 'referral_code' in response and 'level_stats' in response:
+            print(f"   Referral code: {response['referral_code']}")
+            print(f"   Total referrals: {response['total_referrals']}")
+            print(f"   Referral earnings: R{response['referral_earnings']}")
+            # Check 4-level bonus structure
+            levels = response['level_stats']
+            print(f"   Level bonuses: L1=R{levels['level_1']['bonus_per_referral']}, L2=R{levels['level_2']['bonus_per_referral']}, L3=R{levels['level_3']['bonus_per_referral']}, L4=R{levels['level_4']['bonus_per_referral']}")
             return True
         return False
 
     def test_get_products(self):
-        """Test getting products"""
+        """Test getting gold shop products"""
         success, response = self.run_test(
-            "Get Products",
+            "Get Gold Products",
             "GET",
             "products",
             200
         )
         if success and isinstance(response, list) and len(response) > 0:
-            print(f"   Found {len(response)} products")
-            return True
-        return False
-
-    def test_get_featured_products(self):
-        """Test getting featured products"""
-        success, response = self.run_test(
-            "Get Featured Products",
-            "GET",
-            "products?featured=true",
-            200
-        )
-        if success and isinstance(response, list):
-            featured_count = len([p for p in response if p.get('featured')])
-            print(f"   Found {featured_count} featured products")
-            return True
-        return False
-
-    def test_search_products(self):
-        """Test product search"""
-        success, response = self.run_test(
-            "Search Products",
-            "GET",
-            "products?search=clean",
-            200
-        )
-        if success and isinstance(response, list):
-            print(f"   Search returned {len(response)} products")
+            print(f"   Found {len(response)} gold products")
+            categories = set(p.get('category') for p in response)
+            print(f"   Categories: {', '.join(categories)}")
             return True
         return False
 
     def test_get_product_by_id(self):
-        """Test getting a specific product"""
+        """Test getting specific product"""
         # First get products to get an ID
         success, products = self.run_test("Get Products for ID Test", "GET", "products", 200)
         if success and products and len(products) > 0:
@@ -159,139 +358,26 @@ class CleanCareAPITester:
             return success and response.get('id') == product_id
         return False
 
-    def test_add_to_cart(self):
-        """Test adding item to cart"""
-        if not self.token:
-            return False
-        
-        # Get a product first
-        success, products = self.run_test("Get Products for Cart", "GET", "products", 200)
-        if success and products and len(products) > 0:
-            product_id = products[0]['id']
-            success, response = self.run_test(
-                "Add to Cart",
-                "POST",
-                "cart/add",
-                200,
-                data={"product_id": product_id, "quantity": 2},
-                headers={"Authorization": f"Bearer {self.token}"}
-            )
-            return success
-        return False
-
-    def test_get_cart(self):
-        """Test getting cart contents"""
+    def test_get_transactions(self):
+        """Test getting user transactions"""
         if not self.token:
             return False
         
         success, response = self.run_test(
-            "Get Cart",
+            "Get User Transactions",
             "GET",
-            "cart",
-            200,
-            headers={"Authorization": f"Bearer {self.token}"}
-        )
-        if success and 'items' in response:
-            print(f"   Cart has {len(response['items'])} items, total: ${response.get('total', 0)}")
-            return True
-        return False
-
-    def test_update_cart_item(self):
-        """Test updating cart item quantity"""
-        if not self.token:
-            return False
-        
-        # Get cart to find an item
-        success, cart = self.run_test("Get Cart for Update", "GET", "cart", 200, 
-                                    headers={"Authorization": f"Bearer {self.token}"})
-        if success and cart.get('items') and len(cart['items']) > 0:
-            product_id = cart['items'][0]['product_id']
-            success, response = self.run_test(
-                "Update Cart Item",
-                "PUT",
-                f"cart/{product_id}",
-                200,
-                data={"quantity": 3},
-                headers={"Authorization": f"Bearer {self.token}"}
-            )
-            return success
-        return False
-
-    def test_get_delivery_fees(self):
-        """Test getting delivery fees"""
-        success, response = self.run_test(
-            "Get Delivery Fees",
-            "GET",
-            "delivery-fees",
-            200
-        )
-        if success and 'standard' in response and 'express' in response:
-            print(f"   Standard: ${response['standard']}, Express: ${response['express']}")
-            return True
-        return False
-
-    def test_create_order(self):
-        """Test creating an order"""
-        if not self.token:
-            return False
-        
-        success, response = self.run_test(
-            "Create Order",
-            "POST",
-            "orders",
-            200,
-            data={
-                "delivery_info": {
-                    "full_name": "Test User",
-                    "phone": "1234567890",
-                    "address": "123 Test St",
-                    "city": "Test City",
-                    "postal_code": "12345",
-                    "notes": "Test order"
-                },
-                "delivery_fee": 5.00
-            },
-            headers={"Authorization": f"Bearer {self.token}"}
-        )
-        if success and 'id' in response:
-            self.created_order_id = response['id']
-            print(f"   Order created with ID: {self.created_order_id}")
-            return True
-        return False
-
-    def test_get_user_orders(self):
-        """Test getting user orders"""
-        if not self.token:
-            return False
-        
-        success, response = self.run_test(
-            "Get User Orders",
-            "GET",
-            "orders",
+            "transactions",
             200,
             headers={"Authorization": f"Bearer {self.token}"}
         )
         if success and isinstance(response, list):
-            print(f"   User has {len(response)} orders")
+            print(f"   User has {len(response)} transactions")
             return True
         return False
 
-    def test_get_order_by_id(self):
-        """Test getting order by ID"""
-        if not self.token or not self.created_order_id:
-            return False
-        
-        success, response = self.run_test(
-            "Get Order by ID",
-            "GET",
-            f"orders/{self.created_order_id}",
-            200,
-            headers={"Authorization": f"Bearer {self.token}"}
-        )
-        return success and response.get('id') == self.created_order_id
-
+    # Admin Tests
     def test_admin_stats(self):
-        """Test admin stats"""
+        """Test admin dashboard stats"""
         if not self.admin_token:
             return False
         
@@ -302,13 +388,204 @@ class CleanCareAPITester:
             200,
             headers={"Authorization": f"Bearer {self.admin_token}"}
         )
-        if success and 'total_orders' in response:
-            print(f"   Stats: {response['total_orders']} orders, {response['total_products']} products")
+        if success and 'total_users' in response:
+            print(f"   Total users: {response['total_users']}")
+            print(f"   Pending KYC: {response['pending_kyc']}")
+            print(f"   Pending deposits: {response['pending_deposits']}")
+            print(f"   Pending withdrawals: {response['pending_withdrawals']}")
+            print(f"   Total investments: {response['total_investments']}")
             return True
         return False
 
+    def test_admin_get_users(self):
+        """Test admin getting all users"""
+        if not self.admin_token:
+            return False
+        
+        success, response = self.run_test(
+            "Admin Get Users",
+            "GET",
+            "admin/users",
+            200,
+            headers={"Authorization": f"Bearer {self.admin_token}"}
+        )
+        if success and 'users' in response and 'total' in response:
+            print(f"   Found {len(response['users'])} users (total: {response['total']})")
+            return True
+        return False
+
+    def test_admin_get_user_details(self):
+        """Test admin getting specific user details"""
+        if not self.admin_token or not self.user_id:
+            return False
+        
+        success, response = self.run_test(
+            "Admin Get User Details",
+            "GET",
+            f"admin/users/{self.user_id}",
+            200,
+            headers={"Authorization": f"Bearer {self.admin_token}"}
+        )
+        return success and response.get('id') == self.user_id
+
+    def test_admin_add_user_balance(self):
+        """Test admin adding balance to user"""
+        if not self.admin_token or not self.user_id:
+            return False
+        
+        success, response = self.run_test(
+            "Admin Add User Balance",
+            "PUT",
+            f"admin/users/{self.user_id}/add-balance?amount=1000&currency=ZAR",
+            200,
+            headers={"Authorization": f"Bearer {self.admin_token}"}
+        )
+        return success
+
+    def test_admin_get_kyc_submissions(self):
+        """Test admin getting KYC submissions"""
+        if not self.admin_token:
+            return False
+        
+        success, response = self.run_test(
+            "Admin Get KYC Submissions",
+            "GET",
+            "admin/kyc",
+            200,
+            headers={"Authorization": f"Bearer {self.admin_token}"}
+        )
+        if success and isinstance(response, list):
+            print(f"   Found {len(response)} KYC submissions")
+            return True
+        return False
+
+    def test_admin_approve_kyc(self):
+        """Test admin approving KYC"""
+        if not self.admin_token or not self.kyc_id:
+            return False
+        
+        success, response = self.run_test(
+            "Admin Approve KYC",
+            "PUT",
+            f"admin/kyc/{self.kyc_id}?status=approved&notes=Test approval",
+            200,
+            headers={"Authorization": f"Bearer {self.admin_token}"}
+        )
+        return success
+
+    def test_admin_get_deposits(self):
+        """Test admin getting all deposits"""
+        if not self.admin_token:
+            return False
+        
+        success, response = self.run_test(
+            "Admin Get Deposits",
+            "GET",
+            "admin/deposits",
+            200,
+            headers={"Authorization": f"Bearer {self.admin_token}"}
+        )
+        if success and isinstance(response, list):
+            print(f"   Found {len(response)} deposits")
+            return True
+        return False
+
+    def test_admin_approve_deposit(self):
+        """Test admin approving deposit"""
+        if not self.admin_token or not self.created_deposit_id:
+            return False
+        
+        success, response = self.run_test(
+            "Admin Approve Deposit",
+            "PUT",
+            f"admin/deposits/{self.created_deposit_id}?status=approved&notes=Test approval",
+            200,
+            headers={"Authorization": f"Bearer {self.admin_token}"}
+        )
+        return success
+
+    def test_admin_get_withdrawals(self):
+        """Test admin getting all withdrawals"""
+        if not self.admin_token:
+            return False
+        
+        success, response = self.run_test(
+            "Admin Get Withdrawals",
+            "GET",
+            "admin/withdrawals",
+            200,
+            headers={"Authorization": f"Bearer {self.admin_token}"}
+        )
+        if success and isinstance(response, list):
+            print(f"   Found {len(response)} withdrawals")
+            return True
+        return False
+
+    def test_admin_create_investment_plan(self):
+        """Test admin creating investment plan"""
+        if not self.admin_token:
+            return False
+        
+        success, response = self.run_test(
+            "Admin Create Investment Plan",
+            "POST",
+            "admin/plans",
+            200,
+            data={
+                "name": "Test Plan",
+                "min_amount": 1000,
+                "max_amount": 10000,
+                "roi_percentage": 20,
+                "duration_days": 30,
+                "return_frequency": "daily",
+                "capital_back": True,
+                "currency": "ZAR",
+                "featured": False,
+                "active": True
+            },
+            headers={"Authorization": f"Bearer {self.admin_token}"}
+        )
+        if success and 'id' in response:
+            self.created_plan_id = response['id']
+            print(f"   Plan created with ID: {self.created_plan_id}")
+            return True
+        return False
+
+    def test_admin_update_investment_plan(self):
+        """Test admin updating investment plan"""
+        if not self.admin_token or not self.created_plan_id:
+            return False
+        
+        success, response = self.run_test(
+            "Admin Update Investment Plan",
+            "PUT",
+            f"admin/plans/{self.created_plan_id}",
+            200,
+            data={
+                "name": "Updated Test Plan",
+                "roi_percentage": 25,
+                "featured": True
+            },
+            headers={"Authorization": f"Bearer {self.admin_token}"}
+        )
+        return success and response.get('name') == "Updated Test Plan"
+
+    def test_admin_delete_investment_plan(self):
+        """Test admin deleting investment plan"""
+        if not self.admin_token or not self.created_plan_id:
+            return False
+        
+        success, response = self.run_test(
+            "Admin Delete Investment Plan",
+            "DELETE",
+            f"admin/plans/{self.created_plan_id}",
+            200,
+            headers={"Authorization": f"Bearer {self.admin_token}"}
+        )
+        return success
+
     def test_admin_create_product(self):
-        """Test admin product creation"""
+        """Test admin creating gold product"""
         if not self.admin_token:
             return False
         
@@ -318,114 +595,62 @@ class CleanCareAPITester:
             "admin/products",
             200,
             data={
-                "name": "Test Product",
-                "description": "A test product for API testing",
-                "price": 19.99,
-                "category": "cleaning",
-                "image_url": "https://images.unsplash.com/photo-1576834976341-53b1b975c6f9?w=500",
-                "stock": 50,
+                "name": "Test Gold Ring",
+                "description": "A test gold ring for API testing",
+                "price": 5000,
+                "currency": "ZAR",
+                "category": "rings",
+                "image_url": "https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=500",
+                "stock": 10,
+                "weight_grams": 5.0,
+                "purity": "22K",
                 "featured": False
             },
             headers={"Authorization": f"Bearer {self.admin_token}"}
         )
         if success and 'id' in response:
-            self.created_product_id = response['id']
-            print(f"   Product created with ID: {self.created_product_id}")
+            print(f"   Product created with ID: {response['id']}")
             return True
         return False
-
-    def test_admin_update_product(self):
-        """Test admin product update"""
-        if not self.admin_token or not self.created_product_id:
-            return False
-        
-        success, response = self.run_test(
-            "Admin Update Product",
-            "PUT",
-            f"admin/products/{self.created_product_id}",
-            200,
-            data={
-                "name": "Updated Test Product",
-                "price": 24.99,
-                "featured": True
-            },
-            headers={"Authorization": f"Bearer {self.admin_token}"}
-        )
-        return success and response.get('name') == "Updated Test Product"
-
-    def test_admin_get_orders(self):
-        """Test admin get all orders"""
-        if not self.admin_token:
-            return False
-        
-        success, response = self.run_test(
-            "Admin Get All Orders",
-            "GET",
-            "admin/orders",
-            200,
-            headers={"Authorization": f"Bearer {self.admin_token}"}
-        )
-        if success and isinstance(response, list):
-            print(f"   Admin sees {len(response)} total orders")
-            return True
-        return False
-
-    def test_admin_update_order_status(self):
-        """Test admin order status update"""
-        if not self.admin_token or not self.created_order_id:
-            return False
-        
-        success, response = self.run_test(
-            "Admin Update Order Status",
-            "PUT",
-            f"admin/orders/{self.created_order_id}?status=processing&payment_status=paid",
-            200,
-            headers={"Authorization": f"Bearer {self.admin_token}"}
-        )
-        return success and response.get('status') == 'processing'
-
-    def test_admin_delete_product(self):
-        """Test admin product deletion"""
-        if not self.admin_token or not self.created_product_id:
-            return False
-        
-        success, response = self.run_test(
-            "Admin Delete Product",
-            "DELETE",
-            f"admin/products/{self.created_product_id}",
-            200,
-            headers={"Authorization": f"Bearer {self.admin_token}"}
-        )
-        return success
 
 def main():
-    print("🧪 Starting CleanCare Store API Tests")
-    print("=" * 50)
+    print("💎 Starting Golden Ladies Jewellery API Tests")
+    print("=" * 60)
     
-    tester = CleanCareAPITester()
+    tester = GoldenLadiesAPITester()
     
     # Test sequence
     tests = [
         ("Database Seeding", tester.test_seed_database),
         ("Admin Login", tester.test_admin_login),
         ("User Registration", tester.test_user_registration),
-        ("Get Products", tester.test_get_products),
-        ("Get Featured Products", tester.test_get_featured_products),
-        ("Search Products", tester.test_search_products),
+        ("Get Current User", tester.test_get_me),
+        ("Get Investment Plans", tester.test_get_investment_plans),
+        ("Get Plan by ID", tester.test_get_plan_by_id),
+        ("Submit KYC", tester.test_kyc_submit),
+        ("Get KYC Status", tester.test_kyc_status),
+        ("Get Payment Details", tester.test_get_payment_details),
+        ("Create Deposit", tester.test_create_deposit),
+        ("Get User Deposits", tester.test_get_user_deposits),
+        ("Get Withdrawal Fee", tester.test_get_withdrawal_fee),
+        ("Create Withdrawal (No KYC)", tester.test_create_withdrawal_without_kyc),
+        ("Get Referral Info", tester.test_get_referral_info),
+        ("Get Gold Products", tester.test_get_products),
         ("Get Product by ID", tester.test_get_product_by_id),
-        ("Add to Cart", tester.test_add_to_cart),
-        ("Get Cart", tester.test_get_cart),
-        ("Update Cart Item", tester.test_update_cart_item),
-        ("Get Delivery Fees", tester.test_get_delivery_fees),
-        ("Create Order", tester.test_create_order),
-        ("Get User Orders", tester.test_get_user_orders),
-        ("Get Order by ID", tester.test_get_order_by_id),
+        ("Get User Transactions", tester.test_get_transactions),
         ("Admin Stats", tester.test_admin_stats),
+        ("Admin Get Users", tester.test_admin_get_users),
+        ("Admin Get User Details", tester.test_admin_get_user_details),
+        ("Admin Add User Balance", tester.test_admin_add_user_balance),
+        ("Admin Get KYC Submissions", tester.test_admin_get_kyc_submissions),
+        ("Admin Approve KYC", tester.test_admin_approve_kyc),
+        ("Admin Get Deposits", tester.test_admin_get_deposits),
+        ("Admin Approve Deposit", tester.test_admin_approve_deposit),
+        ("Admin Get Withdrawals", tester.test_admin_get_withdrawals),
+        ("Admin Create Investment Plan", tester.test_admin_create_investment_plan),
+        ("Admin Update Investment Plan", tester.test_admin_update_investment_plan),
+        ("Admin Delete Investment Plan", tester.test_admin_delete_investment_plan),
         ("Admin Create Product", tester.test_admin_create_product),
-        ("Admin Update Product", tester.test_admin_update_product),
-        ("Admin Get Orders", tester.test_admin_get_orders),
-        ("Admin Update Order Status", tester.test_admin_update_order_status),
-        ("Admin Delete Product", tester.test_admin_delete_product),
     ]
     
     failed_tests = []
@@ -439,7 +664,7 @@ def main():
             failed_tests.append(test_name)
     
     # Print results
-    print("\n" + "=" * 50)
+    print("\n" + "=" * 60)
     print(f"📊 Test Results: {tester.tests_passed}/{tester.tests_run} passed")
     
     if failed_tests:
