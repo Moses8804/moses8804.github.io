@@ -316,11 +316,11 @@ const CheckoutPage = () => {
 
                                 <Button
                                     onClick={handleSubmit}
-                                    disabled={loading}
+                                    disabled={submitting}
                                     className="w-full mt-6 rounded-full bg-accent hover:bg-accent/90 text-accent-foreground hidden lg:flex"
                                     data-testid="place-order-btn"
                                 >
-                                    {loading ? 'Processing...' : 'Place Order'}
+                                    {submitting ? 'Processing...' : 'Place Order'}
                                 </Button>
                             </div>
                         </div>
