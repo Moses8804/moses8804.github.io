@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, status
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, status, UploadFile, File
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -12,6 +12,7 @@ import uuid
 from datetime import datetime, timezone
 import jwt
 import bcrypt
+import base64
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -22,20 +23,22 @@ client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
 # JWT settings
-JWT_SECRET = os.environ.get('JWT_SECRET', 'cleancare-store-secret-key-2024')
+JWT_SECRET = os.environ.get('JWT_SECRET', 'golden-ladies-jewellery-secret-2024')
 JWT_ALGORITHM = "HS256"
 
-app = FastAPI()
+app = FastAPI(title="Golden Ladies Jewellery API")
 api_router = APIRouter(prefix="/api")
 security = HTTPBearer()
 
 # =============== MODELS ===============
 
+# User Models
 class UserCreate(BaseModel):
     email: EmailStr
     password: str
-    name: str
+    full_name: str
     phone: Optional[str] = None
+    referral_code: Optional[str] = None
 
 class UserLogin(BaseModel):
     email: EmailStr
@@ -44,70 +47,86 @@ class UserLogin(BaseModel):
 class UserResponse(BaseModel):
     id: str
     email: str
-    name: str
+    full_name: str
     phone: Optional[str] = None
+    balance_zar: float = 0
+    balance_usdt: float = 0
+    total_invested: float = 0
+    total_earnings: float = 0
+    kyc_status: str = "pending"
     is_admin: bool = False
+    referral_code: str
+    referred_by: Optional[str] = None
 
+# KYC Models
+class KYCSubmit(BaseModel):
+    id_type: str  # passport, national_id, drivers_license
+    id_number: str
+    id_front_image: str  # base64
+    id_back_image: Optional[str] = None
+    selfie_image: str  # base64
+
+# Investment Plan Models
+class InvestmentPlanCreate(BaseModel):
+    name: str
+    min_amount: float
+    max_amount: float
+    roi_percentage: float
+    duration_days: int
+    return_frequency: str  # daily, weekly, monthly
+    capital_back: bool = True
+    currency: str = "ZAR"  # ZAR or USDT
+    featured: bool = False
+    active: bool = True
+
+class InvestmentPlanUpdate(BaseModel):
+    name: Optional[str] = None
+    min_amount: Optional[float] = None
+    max_amount: Optional[float] = None
+    roi_percentage: Optional[float] = None
+    duration_days: Optional[int] = None
+    return_frequency: Optional[str] = None
+    capital_back: Optional[bool] = None
+    currency: Optional[str] = None
+    featured: Optional[bool] = None
+    active: Optional[bool] = None
+
+# Investment Models
+class InvestmentCreate(BaseModel):
+    plan_id: str
+    amount: float
+    currency: str = "ZAR"
+
+# Deposit Models
+class DepositCreate(BaseModel):
+    amount: float
+    currency: str  # ZAR or USDT
+    payment_method: str  # bank_transfer, crypto_btc, crypto_usdt, crypto_eth, mobile_money
+    transaction_reference: Optional[str] = None
+    proof_image: Optional[str] = None  # base64
+
+# Withdrawal Models
+class WithdrawalCreate(BaseModel):
+    amount: float
+    currency: str  # ZAR or USDT
+    payment_method: str
+    wallet_address: Optional[str] = None  # for crypto
+    bank_name: Optional[str] = None
+    account_number: Optional[str] = None
+    account_holder: Optional[str] = None
+
+# Product Models (Gold Shop)
 class ProductCreate(BaseModel):
     name: str
     description: str
     price: float
-    category: str  # cleaning, lifecare, skincare
+    currency: str = "ZAR"
+    category: str  # rings, necklaces, earrings, bracelets, bars
     image_url: str
     stock: int = 100
+    weight_grams: Optional[float] = None
+    purity: Optional[str] = None  # 24K, 22K, 18K
     featured: bool = False
-
-class ProductUpdate(BaseModel):
-    name: Optional[str] = None
-    description: Optional[str] = None
-    price: Optional[float] = None
-    category: Optional[str] = None
-    image_url: Optional[str] = None
-    stock: Optional[int] = None
-    featured: Optional[bool] = None
-
-class Product(BaseModel):
-    id: str
-    name: str
-    description: str
-    price: float
-    category: str
-    image_url: str
-    stock: int
-    featured: bool
-    created_at: str
-
-class CartItem(BaseModel):
-    product_id: str
-    quantity: int
-
-class CartItemUpdate(BaseModel):
-    quantity: int
-
-class DeliveryInfo(BaseModel):
-    full_name: str
-    phone: str
-    address: str
-    city: str
-    postal_code: str
-    notes: Optional[str] = None
-
-class OrderCreate(BaseModel):
-    delivery_info: DeliveryInfo
-    delivery_fee: float
-
-class OrderResponse(BaseModel):
-    id: str
-    user_id: str
-    items: List[dict]
-    delivery_info: dict
-    delivery_fee: float
-    subtotal: float
-    total: float
-    status: str
-    payment_status: str
-    bank_details: dict
-    created_at: str
 
 # =============== HELPERS ===============
 
@@ -121,14 +140,17 @@ def create_token(user_id: str, is_admin: bool = False) -> str:
     payload = {
         "user_id": user_id,
         "is_admin": is_admin,
-        "exp": datetime.now(timezone.utc).timestamp() + 86400 * 7  # 7 days
+        "exp": datetime.now(timezone.utc).timestamp() + 86400 * 7
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+def generate_referral_code(name: str) -> str:
+    return f"GL{name[:3].upper()}{uuid.uuid4().hex[:5].upper()}"
 
 async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
     try:
         payload = jwt.decode(credentials.credentials, JWT_SECRET, algorithms=[JWT_ALGORITHM])
-        user = await db.users.find_one({"id": payload["user_id"]}, {"_id": 0})
+        user = await db.users.find_one({"id": payload["user_id"]}, {"_id": 0, "password": 0})
         if not user:
             raise HTTPException(status_code=401, detail="User not found")
         return user
@@ -152,13 +174,38 @@ async def register(user_data: UserCreate):
         raise HTTPException(status_code=400, detail="Email already registered")
     
     user_id = str(uuid.uuid4())
+    referral_code = generate_referral_code(user_data.full_name)
+    
+    # Handle referral
+    referred_by = None
+    if user_data.referral_code:
+        referrer = await db.users.find_one({"referral_code": user_data.referral_code})
+        if referrer:
+            referred_by = referrer["id"]
+            # Add referral bonus to referrer
+            await db.users.update_one(
+                {"id": referrer["id"]},
+                {"$inc": {"referral_earnings": 50, "balance_zar": 50}}  # R50 bonus
+            )
+    
     user = {
         "id": user_id,
         "email": user_data.email,
         "password": hash_password(user_data.password),
-        "name": user_data.name,
+        "full_name": user_data.full_name,
         "phone": user_data.phone,
+        "balance_zar": 0,
+        "balance_usdt": 0,
+        "total_invested": 0,
+        "total_earnings": 0,
+        "total_withdrawn": 0,
+        "referral_code": referral_code,
+        "referred_by": referred_by,
+        "referral_count": 0,
+        "referral_earnings": 0,
+        "kyc_status": "pending",
         "is_admin": False,
+        "is_active": True,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.users.insert_one(user)
@@ -166,61 +213,334 @@ async def register(user_data: UserCreate):
     token = create_token(user_id)
     return {
         "token": token,
-        "user": {
-            "id": user_id,
-            "email": user_data.email,
-            "name": user_data.name,
-            "phone": user_data.phone,
-            "is_admin": False
-        }
+        "user": {k: v for k, v in user.items() if k not in ["password", "_id"]}
     }
 
 @api_router.post("/auth/login")
 async def login(credentials: UserLogin):
-    user = await db.users.find_one({"email": credentials.email}, {"_id": 0})
+    user = await db.users.find_one({"email": credentials.email})
     if not user or not verify_password(credentials.password, user["password"]):
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    if not user.get("is_active", True):
+        raise HTTPException(status_code=403, detail="Account suspended")
     
     token = create_token(user["id"], user.get("is_admin", False))
     return {
         "token": token,
-        "user": {
-            "id": user["id"],
-            "email": user["email"],
-            "name": user["name"],
-            "phone": user.get("phone"),
-            "is_admin": user.get("is_admin", False)
-        }
+        "user": {k: v for k, v in user.items() if k not in ["password", "_id"]}
     }
 
 @api_router.get("/auth/me")
 async def get_me(user: dict = Depends(get_current_user)):
+    return user
+
+# =============== KYC ROUTES ===============
+
+@api_router.post("/kyc/submit")
+async def submit_kyc(kyc_data: KYCSubmit, user: dict = Depends(get_current_user)):
+    if user.get("kyc_status") == "approved":
+        raise HTTPException(status_code=400, detail="KYC already approved")
+    
+    kyc_id = str(uuid.uuid4())
+    kyc = {
+        "id": kyc_id,
+        "user_id": user["id"],
+        "id_type": kyc_data.id_type,
+        "id_number": kyc_data.id_number,
+        "id_front_image": kyc_data.id_front_image,
+        "id_back_image": kyc_data.id_back_image,
+        "selfie_image": kyc_data.selfie_image,
+        "status": "pending",
+        "submitted_at": datetime.now(timezone.utc).isoformat(),
+        "reviewed_at": None,
+        "reviewer_notes": None
+    }
+    await db.kyc_submissions.insert_one(kyc)
+    await db.users.update_one({"id": user["id"]}, {"$set": {"kyc_status": "submitted"}})
+    
+    return {"message": "KYC submitted successfully", "kyc_id": kyc_id}
+
+@api_router.get("/kyc/status")
+async def get_kyc_status(user: dict = Depends(get_current_user)):
+    kyc = await db.kyc_submissions.find_one({"user_id": user["id"]}, {"_id": 0, "id_front_image": 0, "id_back_image": 0, "selfie_image": 0})
+    return {"kyc_status": user.get("kyc_status", "pending"), "submission": kyc}
+
+# =============== INVESTMENT PLANS ROUTES ===============
+
+@api_router.get("/plans")
+async def get_investment_plans(active_only: bool = True):
+    query = {"active": True} if active_only else {}
+    plans = await db.investment_plans.find(query, {"_id": 0}).to_list(100)
+    return plans
+
+@api_router.get("/plans/{plan_id}")
+async def get_investment_plan(plan_id: str):
+    plan = await db.investment_plans.find_one({"id": plan_id}, {"_id": 0})
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return plan
+
+@api_router.post("/admin/plans")
+async def create_investment_plan(plan: InvestmentPlanCreate, admin: dict = Depends(get_admin_user)):
+    plan_id = str(uuid.uuid4())
+    plan_data = {
+        "id": plan_id,
+        **plan.model_dump(),
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.investment_plans.insert_one(plan_data)
+    return {k: v for k, v in plan_data.items() if k != "_id"}
+
+@api_router.put("/admin/plans/{plan_id}")
+async def update_investment_plan(plan_id: str, update: InvestmentPlanUpdate, admin: dict = Depends(get_admin_user)):
+    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No update data")
+    
+    result = await db.investment_plans.update_one({"id": plan_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    
+    plan = await db.investment_plans.find_one({"id": plan_id}, {"_id": 0})
+    return plan
+
+@api_router.delete("/admin/plans/{plan_id}")
+async def delete_investment_plan(plan_id: str, admin: dict = Depends(get_admin_user)):
+    result = await db.investment_plans.delete_one({"id": plan_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return {"message": "Plan deleted"}
+
+# =============== INVESTMENTS ROUTES ===============
+
+@api_router.post("/investments")
+async def create_investment(investment: InvestmentCreate, user: dict = Depends(get_current_user)):
+    # Verify KYC
+    if user.get("kyc_status") != "approved":
+        raise HTTPException(status_code=403, detail="KYC verification required")
+    
+    # Get plan
+    plan = await db.investment_plans.find_one({"id": investment.plan_id, "active": True}, {"_id": 0})
+    if not plan:
+        raise HTTPException(status_code=404, detail="Investment plan not found")
+    
+    # Validate amount
+    if investment.amount < plan["min_amount"] or investment.amount > plan["max_amount"]:
+        raise HTTPException(status_code=400, detail=f"Amount must be between {plan['min_amount']} and {plan['max_amount']}")
+    
+    # Check balance
+    balance_field = f"balance_{investment.currency.lower()}"
+    if user.get(balance_field, 0) < investment.amount:
+        raise HTTPException(status_code=400, detail="Insufficient balance")
+    
+    # Create investment
+    investment_id = str(uuid.uuid4())
+    expected_return = investment.amount * (plan["roi_percentage"] / 100)
+    
+    inv_data = {
+        "id": investment_id,
+        "user_id": user["id"],
+        "plan_id": plan["id"],
+        "plan_name": plan["name"],
+        "amount": investment.amount,
+        "currency": investment.currency,
+        "roi_percentage": plan["roi_percentage"],
+        "expected_return": expected_return,
+        "total_earned": 0,
+        "duration_days": plan["duration_days"],
+        "return_frequency": plan["return_frequency"],
+        "capital_back": plan["capital_back"],
+        "status": "active",
+        "start_date": datetime.now(timezone.utc).isoformat(),
+        "end_date": None,
+        "last_payout": None,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.investments.insert_one(inv_data)
+    
+    # Deduct balance
+    await db.users.update_one(
+        {"id": user["id"]},
+        {
+            "$inc": {balance_field: -investment.amount, "total_invested": investment.amount}
+        }
+    )
+    
+    return {k: v for k, v in inv_data.items() if k != "_id"}
+
+@api_router.get("/investments")
+async def get_user_investments(user: dict = Depends(get_current_user)):
+    investments = await db.investments.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return investments
+
+@api_router.get("/investments/{investment_id}")
+async def get_investment(investment_id: str, user: dict = Depends(get_current_user)):
+    investment = await db.investments.find_one({"id": investment_id, "user_id": user["id"]}, {"_id": 0})
+    if not investment:
+        raise HTTPException(status_code=404, detail="Investment not found")
+    return investment
+
+# =============== DEPOSIT ROUTES ===============
+
+PAYMENT_DETAILS = {
+    "bank_transfer": {
+        "bank_name": "First National Bank",
+        "account_name": "Golden Ladies Jewellery (Pty) Ltd",
+        "account_number": "62890547123",
+        "branch_code": "250655",
+        "reference": "GL-{user_id}"
+    },
+    "crypto_btc": {
+        "wallet_address": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+        "network": "Bitcoin"
+    },
+    "crypto_usdt": {
+        "wallet_address": "0x742d35Cc6634C0532925a3b844Bc9e7595f2bD73",
+        "network": "TRC20 / ERC20"
+    },
+    "crypto_eth": {
+        "wallet_address": "0x742d35Cc6634C0532925a3b844Bc9e7595f2bD73",
+        "network": "Ethereum"
+    },
+    "mobile_money": {
+        "provider": "Various",
+        "instructions": "Contact support for mobile money deposit details"
+    }
+}
+
+@api_router.get("/deposits/payment-details")
+async def get_payment_details(user: dict = Depends(get_current_user)):
+    details = {}
+    for method, info in PAYMENT_DETAILS.items():
+        details[method] = {**info}
+        if "reference" in details[method]:
+            details[method]["reference"] = details[method]["reference"].format(user_id=user["id"][:8].upper())
+    return details
+
+@api_router.post("/deposits")
+async def create_deposit(deposit: DepositCreate, user: dict = Depends(get_current_user)):
+    deposit_id = str(uuid.uuid4())
+    
+    deposit_data = {
+        "id": deposit_id,
+        "user_id": user["id"],
+        "amount": deposit.amount,
+        "currency": deposit.currency,
+        "payment_method": deposit.payment_method,
+        "transaction_reference": deposit.transaction_reference,
+        "proof_image": deposit.proof_image,
+        "status": "pending",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "processed_at": None,
+        "admin_notes": None
+    }
+    
+    await db.deposits.insert_one(deposit_data)
+    return {"message": "Deposit submitted for verification", "deposit_id": deposit_id}
+
+@api_router.get("/deposits")
+async def get_user_deposits(user: dict = Depends(get_current_user)):
+    deposits = await db.deposits.find({"user_id": user["id"]}, {"_id": 0, "proof_image": 0}).sort("created_at", -1).to_list(100)
+    return deposits
+
+# =============== WITHDRAWAL ROUTES ===============
+
+@api_router.post("/withdrawals")
+async def create_withdrawal(withdrawal: WithdrawalCreate, user: dict = Depends(get_current_user)):
+    # Verify KYC
+    if user.get("kyc_status") != "approved":
+        raise HTTPException(status_code=403, detail="KYC verification required")
+    
+    # Check balance
+    balance_field = f"balance_{withdrawal.currency.lower()}"
+    if user.get(balance_field, 0) < withdrawal.amount:
+        raise HTTPException(status_code=400, detail="Insufficient balance")
+    
+    # Minimum withdrawal
+    min_withdrawal = 100 if withdrawal.currency == "ZAR" else 10
+    if withdrawal.amount < min_withdrawal:
+        raise HTTPException(status_code=400, detail=f"Minimum withdrawal is {min_withdrawal} {withdrawal.currency}")
+    
+    withdrawal_id = str(uuid.uuid4())
+    
+    withdrawal_data = {
+        "id": withdrawal_id,
+        "user_id": user["id"],
+        "amount": withdrawal.amount,
+        "currency": withdrawal.currency,
+        "payment_method": withdrawal.payment_method,
+        "wallet_address": withdrawal.wallet_address,
+        "bank_name": withdrawal.bank_name,
+        "account_number": withdrawal.account_number,
+        "account_holder": withdrawal.account_holder,
+        "status": "pending",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "processed_at": None,
+        "admin_notes": None
+    }
+    
+    await db.withdrawals.insert_one(withdrawal_data)
+    
+    # Hold the balance
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$inc": {balance_field: -withdrawal.amount}}
+    )
+    
+    return {"message": "Withdrawal request submitted", "withdrawal_id": withdrawal_id}
+
+@api_router.get("/withdrawals")
+async def get_user_withdrawals(user: dict = Depends(get_current_user)):
+    withdrawals = await db.withdrawals.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return withdrawals
+
+# =============== TRANSACTIONS ROUTES ===============
+
+@api_router.get("/transactions")
+async def get_user_transactions(user: dict = Depends(get_current_user), limit: int = 50):
+    # Combine deposits, withdrawals, investments
+    transactions = []
+    
+    deposits = await db.deposits.find({"user_id": user["id"]}, {"_id": 0, "proof_image": 0}).to_list(100)
+    for d in deposits:
+        transactions.append({**d, "type": "deposit"})
+    
+    withdrawals = await db.withdrawals.find({"user_id": user["id"]}, {"_id": 0}).to_list(100)
+    for w in withdrawals:
+        transactions.append({**w, "type": "withdrawal"})
+    
+    investments = await db.investments.find({"user_id": user["id"]}, {"_id": 0}).to_list(100)
+    for i in investments:
+        transactions.append({**i, "type": "investment"})
+    
+    # Sort by date
+    transactions.sort(key=lambda x: x.get("created_at", ""), reverse=True)
+    return transactions[:limit]
+
+# =============== REFERRAL ROUTES ===============
+
+@api_router.get("/referrals")
+async def get_referral_info(user: dict = Depends(get_current_user)):
+    referrals = await db.users.find({"referred_by": user["id"]}, {"_id": 0, "password": 0}).to_list(100)
     return {
-        "id": user["id"],
-        "email": user["email"],
-        "name": user["name"],
-        "phone": user.get("phone"),
-        "is_admin": user.get("is_admin", False)
+        "referral_code": user.get("referral_code"),
+        "referral_link": f"https://goldenladies.com/register?ref={user.get('referral_code')}",
+        "total_referrals": len(referrals),
+        "referral_earnings": user.get("referral_earnings", 0),
+        "referrals": [{"id": r["id"], "name": r["full_name"], "joined": r["created_at"]} for r in referrals]
     }
 
-# =============== PRODUCT ROUTES ===============
+# =============== GOLD SHOP ROUTES ===============
 
 @api_router.get("/products")
-async def get_products(
-    category: Optional[str] = None,
-    search: Optional[str] = None,
-    featured: Optional[bool] = None
-):
+async def get_products(category: Optional[str] = None, featured: Optional[bool] = None):
     query = {}
     if category:
         query["category"] = category
     if featured is not None:
         query["featured"] = featured
-    if search:
-        query["$or"] = [
-            {"name": {"$regex": search, "$options": "i"}},
-            {"description": {"$regex": search, "$options": "i"}}
-        ]
     
     products = await db.products.find(query, {"_id": 0}).to_list(100)
     return products
@@ -241,309 +561,225 @@ async def create_product(product: ProductCreate, admin: dict = Depends(get_admin
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.products.insert_one(product_data)
-    if "_id" in product_data:
-        del product_data["_id"]
-    return product_data
+    return {k: v for k, v in product_data.items() if k != "_id"}
 
-@api_router.put("/admin/products/{product_id}")
-async def update_product(product_id: str, update: ProductUpdate, admin: dict = Depends(get_admin_user)):
-    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
-    if not update_data:
-        raise HTTPException(status_code=400, detail="No update data provided")
-    
-    result = await db.products.update_one({"id": product_id}, {"$set": update_data})
-    if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Product not found")
-    
-    product = await db.products.find_one({"id": product_id}, {"_id": 0})
-    return product
-
-@api_router.delete("/admin/products/{product_id}")
-async def delete_product(product_id: str, admin: dict = Depends(get_admin_user)):
-    result = await db.products.delete_one({"id": product_id})
-    if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Product not found")
-    return {"message": "Product deleted"}
-
-# =============== CART ROUTES ===============
-
-@api_router.get("/cart")
-async def get_cart(user: dict = Depends(get_current_user)):
-    cart = await db.carts.find_one({"user_id": user["id"]}, {"_id": 0})
-    if not cart:
-        return {"user_id": user["id"], "items": [], "total": 0}
-    
-    # Populate product details
-    items_with_details = []
-    total = 0
-    for item in cart.get("items", []):
-        product = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
-        if product:
-            item_total = product["price"] * item["quantity"]
-            items_with_details.append({
-                **item,
-                "product": product,
-                "item_total": item_total
-            })
-            total += item_total
-    
-    return {"user_id": user["id"], "items": items_with_details, "total": total}
-
-@api_router.post("/cart/add")
-async def add_to_cart(item: CartItem, user: dict = Depends(get_current_user)):
-    product = await db.products.find_one({"id": item.product_id}, {"_id": 0})
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
-    if product["stock"] < item.quantity:
-        raise HTTPException(status_code=400, detail="Insufficient stock")
-    
-    cart = await db.carts.find_one({"user_id": user["id"]})
-    if not cart:
-        cart = {"user_id": user["id"], "items": []}
-        await db.carts.insert_one(cart)
-    
-    # Check if product already in cart
-    existing_item = next((i for i in cart.get("items", []) if i["product_id"] == item.product_id), None)
-    if existing_item:
-        existing_item["quantity"] += item.quantity
-        await db.carts.update_one(
-            {"user_id": user["id"], "items.product_id": item.product_id},
-            {"$set": {"items.$.quantity": existing_item["quantity"]}}
-        )
-    else:
-        await db.carts.update_one(
-            {"user_id": user["id"]},
-            {"$push": {"items": {"product_id": item.product_id, "quantity": item.quantity}}}
-        )
-    
-    return await get_cart(user)
-
-@api_router.put("/cart/{product_id}")
-async def update_cart_item(product_id: str, update: CartItemUpdate, user: dict = Depends(get_current_user)):
-    if update.quantity <= 0:
-        return await remove_from_cart(product_id, user)
-    
-    product = await db.products.find_one({"id": product_id}, {"_id": 0})
-    if product and product["stock"] < update.quantity:
-        raise HTTPException(status_code=400, detail="Insufficient stock")
-    
-    await db.carts.update_one(
-        {"user_id": user["id"], "items.product_id": product_id},
-        {"$set": {"items.$.quantity": update.quantity}}
-    )
-    return await get_cart(user)
-
-@api_router.delete("/cart/{product_id}")
-async def remove_from_cart(product_id: str, user: dict = Depends(get_current_user)):
-    await db.carts.update_one(
-        {"user_id": user["id"]},
-        {"$pull": {"items": {"product_id": product_id}}}
-    )
-    return await get_cart(user)
-
-@api_router.delete("/cart")
-async def clear_cart(user: dict = Depends(get_current_user)):
-    await db.carts.update_one({"user_id": user["id"]}, {"$set": {"items": []}})
-    return {"message": "Cart cleared"}
-
-# =============== ORDER ROUTES ===============
-
-BANK_DETAILS = {
-    "bank_name": "National Bank",
-    "account_name": "Octavia Skincare Beauty Products",
-    "account_number": "1234567890",
-    "branch_code": "001",
-    "reference_prefix": "OB"
-}
-
-@api_router.post("/orders")
-async def create_order(order_data: OrderCreate, user: dict = Depends(get_current_user)):
-    cart = await db.carts.find_one({"user_id": user["id"]}, {"_id": 0})
-    if not cart or not cart.get("items"):
-        raise HTTPException(status_code=400, detail="Cart is empty")
-    
-    # Calculate totals and validate stock
-    items = []
-    subtotal = 0
-    for item in cart["items"]:
-        product = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
-        if not product:
-            raise HTTPException(status_code=400, detail=f"Product {item['product_id']} not found")
-        if product["stock"] < item["quantity"]:
-            raise HTTPException(status_code=400, detail=f"Insufficient stock for {product['name']}")
-        
-        item_total = product["price"] * item["quantity"]
-        items.append({
-            "product_id": item["product_id"],
-            "name": product["name"],
-            "price": product["price"],
-            "quantity": item["quantity"],
-            "image_url": product["image_url"],
-            "item_total": item_total
-        })
-        subtotal += item_total
-        
-        # Update stock
-        await db.products.update_one(
-            {"id": item["product_id"]},
-            {"$inc": {"stock": -item["quantity"]}}
-        )
-    
-    order_id = str(uuid.uuid4())[:8].upper()
-    order = {
-        "id": order_id,
-        "user_id": user["id"],
-        "items": items,
-        "delivery_info": order_data.delivery_info.model_dump(),
-        "delivery_fee": order_data.delivery_fee,
-        "subtotal": subtotal,
-        "total": subtotal + order_data.delivery_fee,
-        "status": "pending",
-        "payment_status": "awaiting_payment",
-        "bank_details": {
-            **BANK_DETAILS,
-            "reference": f"{BANK_DETAILS['reference_prefix']}-{order_id}"
-        },
-        "created_at": datetime.now(timezone.utc).isoformat()
-    }
-    
-    await db.orders.insert_one(order)
-    
-    # Clear cart
-    await db.carts.update_one({"user_id": user["id"]}, {"$set": {"items": []}})
-    
-    if "_id" in order:
-        del order["_id"]
-    return order
-
-@api_router.get("/orders")
-async def get_user_orders(user: dict = Depends(get_current_user)):
-    orders = await db.orders.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
-    return orders
-
-@api_router.get("/orders/{order_id}")
-async def get_order(order_id: str, user: dict = Depends(get_current_user)):
-    order = await db.orders.find_one({"id": order_id}, {"_id": 0})
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    if order["user_id"] != user["id"] and not user.get("is_admin"):
-        raise HTTPException(status_code=403, detail="Access denied")
-    return order
-
-# =============== ADMIN ORDER ROUTES ===============
-
-@api_router.get("/admin/orders")
-async def get_all_orders(
-    status: Optional[str] = None,
-    payment_status: Optional[str] = None,
-    admin: dict = Depends(get_admin_user)
-):
-    query = {}
-    if status:
-        query["status"] = status
-    if payment_status:
-        query["payment_status"] = payment_status
-    
-    orders = await db.orders.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
-    return orders
-
-@api_router.put("/admin/orders/{order_id}")
-async def update_order_status(
-    order_id: str,
-    status: Optional[str] = None,
-    payment_status: Optional[str] = None,
-    admin: dict = Depends(get_admin_user)
-):
-    update_data = {}
-    if status:
-        update_data["status"] = status
-    if payment_status:
-        update_data["payment_status"] = payment_status
-    
-    if not update_data:
-        raise HTTPException(status_code=400, detail="No update data provided")
-    
-    result = await db.orders.update_one({"id": order_id}, {"$set": update_data})
-    if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Order not found")
-    
-    order = await db.orders.find_one({"id": order_id}, {"_id": 0})
-    return order
-
-# =============== ADMIN STATS ===============
+# =============== ADMIN ROUTES ===============
 
 @api_router.get("/admin/stats")
 async def get_admin_stats(admin: dict = Depends(get_admin_user)):
-    total_orders = await db.orders.count_documents({})
-    pending_orders = await db.orders.count_documents({"status": "pending"})
-    total_products = await db.products.count_documents({})
-    total_users = await db.users.count_documents({})
+    total_users = await db.users.count_documents({"is_admin": False})
+    pending_kyc = await db.users.count_documents({"kyc_status": "submitted"})
+    pending_deposits = await db.deposits.count_documents({"status": "pending"})
+    pending_withdrawals = await db.withdrawals.count_documents({"status": "pending"})
+    total_investments = await db.investments.count_documents({})
     
-    # Calculate revenue
-    orders = await db.orders.find({"payment_status": "paid"}, {"_id": 0, "total": 1}).to_list(1000)
-    total_revenue = sum(o.get("total", 0) for o in orders)
+    # Calculate totals
+    deposits = await db.deposits.find({"status": "approved"}, {"amount": 1, "currency": 1}).to_list(10000)
+    total_deposits_zar = sum(d["amount"] for d in deposits if d.get("currency") == "ZAR")
+    total_deposits_usdt = sum(d["amount"] for d in deposits if d.get("currency") == "USDT")
     
     return {
-        "total_orders": total_orders,
-        "pending_orders": pending_orders,
-        "total_products": total_products,
         "total_users": total_users,
-        "total_revenue": total_revenue
+        "pending_kyc": pending_kyc,
+        "pending_deposits": pending_deposits,
+        "pending_withdrawals": pending_withdrawals,
+        "total_investments": total_investments,
+        "total_deposits_zar": total_deposits_zar,
+        "total_deposits_usdt": total_deposits_usdt
     }
 
-# =============== DELIVERY FEE ===============
+@api_router.get("/admin/users")
+async def get_all_users(admin: dict = Depends(get_admin_user), skip: int = 0, limit: int = 50):
+    users = await db.users.find({"is_admin": False}, {"_id": 0, "password": 0}).skip(skip).limit(limit).to_list(limit)
+    total = await db.users.count_documents({"is_admin": False})
+    return {"users": users, "total": total}
 
-DELIVERY_FEES = {
-    "standard": 5.00,
-    "express": 15.00,
-    "free_threshold": 50.00
-}
+@api_router.get("/admin/users/{user_id}")
+async def get_user_details(user_id: str, admin: dict = Depends(get_admin_user)):
+    user = await db.users.find_one({"id": user_id}, {"_id": 0, "password": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
 
-@api_router.get("/delivery-fees")
-async def get_delivery_fees():
-    return DELIVERY_FEES
+@api_router.put("/admin/users/{user_id}/toggle-status")
+async def toggle_user_status(user_id: str, admin: dict = Depends(get_admin_user)):
+    user = await db.users.find_one({"id": user_id})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    new_status = not user.get("is_active", True)
+    await db.users.update_one({"id": user_id}, {"$set": {"is_active": new_status}})
+    return {"message": f"User {'activated' if new_status else 'suspended'}", "is_active": new_status}
+
+@api_router.put("/admin/users/{user_id}/add-balance")
+async def add_user_balance(user_id: str, amount: float, currency: str = "ZAR", admin: dict = Depends(get_admin_user)):
+    balance_field = f"balance_{currency.lower()}"
+    result = await db.users.update_one({"id": user_id}, {"$inc": {balance_field: amount}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"message": f"Added {amount} {currency} to user balance"}
+
+@api_router.get("/admin/kyc")
+async def get_kyc_submissions(status: Optional[str] = None, admin: dict = Depends(get_admin_user)):
+    query = {}
+    if status:
+        query["status"] = status
+    submissions = await db.kyc_submissions.find(query, {"_id": 0}).sort("submitted_at", -1).to_list(100)
+    
+    # Add user info
+    for sub in submissions:
+        user = await db.users.find_one({"id": sub["user_id"]}, {"_id": 0, "full_name": 1, "email": 1})
+        sub["user"] = user
+    
+    return submissions
+
+@api_router.put("/admin/kyc/{kyc_id}")
+async def review_kyc(kyc_id: str, status: str, notes: Optional[str] = None, admin: dict = Depends(get_admin_user)):
+    if status not in ["approved", "rejected"]:
+        raise HTTPException(status_code=400, detail="Status must be 'approved' or 'rejected'")
+    
+    kyc = await db.kyc_submissions.find_one({"id": kyc_id})
+    if not kyc:
+        raise HTTPException(status_code=404, detail="KYC submission not found")
+    
+    await db.kyc_submissions.update_one(
+        {"id": kyc_id},
+        {"$set": {"status": status, "reviewer_notes": notes, "reviewed_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    # Update user KYC status
+    user_kyc_status = "approved" if status == "approved" else "rejected"
+    await db.users.update_one({"id": kyc["user_id"]}, {"$set": {"kyc_status": user_kyc_status}})
+    
+    return {"message": f"KYC {status}"}
+
+@api_router.get("/admin/deposits")
+async def get_all_deposits(status: Optional[str] = None, admin: dict = Depends(get_admin_user)):
+    query = {}
+    if status:
+        query["status"] = status
+    deposits = await db.deposits.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+    
+    for dep in deposits:
+        user = await db.users.find_one({"id": dep["user_id"]}, {"_id": 0, "full_name": 1, "email": 1})
+        dep["user"] = user
+    
+    return deposits
+
+@api_router.put("/admin/deposits/{deposit_id}")
+async def process_deposit(deposit_id: str, status: str, notes: Optional[str] = None, admin: dict = Depends(get_admin_user)):
+    if status not in ["approved", "rejected"]:
+        raise HTTPException(status_code=400, detail="Status must be 'approved' or 'rejected'")
+    
+    deposit = await db.deposits.find_one({"id": deposit_id})
+    if not deposit:
+        raise HTTPException(status_code=404, detail="Deposit not found")
+    
+    if deposit["status"] != "pending":
+        raise HTTPException(status_code=400, detail="Deposit already processed")
+    
+    await db.deposits.update_one(
+        {"id": deposit_id},
+        {"$set": {"status": status, "admin_notes": notes, "processed_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    # Add balance if approved
+    if status == "approved":
+        balance_field = f"balance_{deposit['currency'].lower()}"
+        await db.users.update_one({"id": deposit["user_id"]}, {"$inc": {balance_field: deposit["amount"]}})
+    
+    return {"message": f"Deposit {status}"}
+
+@api_router.get("/admin/withdrawals")
+async def get_all_withdrawals(status: Optional[str] = None, admin: dict = Depends(get_admin_user)):
+    query = {}
+    if status:
+        query["status"] = status
+    withdrawals = await db.withdrawals.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+    
+    for w in withdrawals:
+        user = await db.users.find_one({"id": w["user_id"]}, {"_id": 0, "full_name": 1, "email": 1})
+        w["user"] = user
+    
+    return withdrawals
+
+@api_router.put("/admin/withdrawals/{withdrawal_id}")
+async def process_withdrawal(withdrawal_id: str, status: str, notes: Optional[str] = None, admin: dict = Depends(get_admin_user)):
+    if status not in ["approved", "rejected"]:
+        raise HTTPException(status_code=400, detail="Status must be 'approved' or 'rejected'")
+    
+    withdrawal = await db.withdrawals.find_one({"id": withdrawal_id})
+    if not withdrawal:
+        raise HTTPException(status_code=404, detail="Withdrawal not found")
+    
+    if withdrawal["status"] != "pending":
+        raise HTTPException(status_code=400, detail="Withdrawal already processed")
+    
+    await db.withdrawals.update_one(
+        {"id": withdrawal_id},
+        {"$set": {"status": status, "admin_notes": notes, "processed_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    # Refund balance if rejected
+    if status == "rejected":
+        balance_field = f"balance_{withdrawal['currency'].lower()}"
+        await db.users.update_one({"id": withdrawal["user_id"]}, {"$inc": {balance_field: withdrawal["amount"]}})
+    elif status == "approved":
+        await db.users.update_one({"id": withdrawal["user_id"]}, {"$inc": {"total_withdrawn": withdrawal["amount"]}})
+    
+    return {"message": f"Withdrawal {status}"}
 
 # =============== SEED DATA ===============
 
 @api_router.post("/seed")
 async def seed_database():
     # Check if already seeded
-    existing = await db.products.count_documents({})
+    existing = await db.investment_plans.count_documents({})
     if existing > 0:
         return {"message": "Database already seeded"}
     
-    products = [
-        # Cleaning
-        {"id": str(uuid.uuid4()), "name": "EcoClean All-Purpose Spray", "description": "Powerful plant-based cleaning for all surfaces. Safe for family and pets.", "price": 12.99, "category": "cleaning", "image_url": "https://images.unsplash.com/photo-1576834976341-53b1b975c6f9?w=500", "stock": 100, "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Natural Dish Soap", "description": "Gentle on hands, tough on grease. Biodegradable formula.", "price": 8.99, "category": "cleaning", "image_url": "https://images.unsplash.com/photo-1705959313477-e82abedc22f6?w=500", "stock": 150, "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Lavender Floor Cleaner", "description": "Leaves floors sparkling with a calming lavender scent.", "price": 14.99, "category": "cleaning", "image_url": "https://images.unsplash.com/photo-1563453392212-326f5e854473?w=500", "stock": 80, "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Glass & Mirror Cleaner", "description": "Streak-free shine for all glass surfaces.", "price": 9.99, "category": "cleaning", "image_url": "https://images.unsplash.com/photo-1585421514738-01798e348b17?w=500", "stock": 120, "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        
-        # Skincare
-        {"id": str(uuid.uuid4()), "name": "Hydrating Face Serum", "description": "Deep moisture with hyaluronic acid and vitamin E.", "price": 34.99, "category": "skincare", "image_url": "https://images.unsplash.com/photo-1677735476292-0fc57ab097b2?w=500", "stock": 60, "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Organic Soap Bar Set", "description": "Handcrafted with natural oils. Set of 3 bars.", "price": 18.99, "category": "skincare", "image_url": "https://images.unsplash.com/photo-1607006555318-a9f8a1aa0a9a?w=500", "stock": 90, "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Gentle Face Cleanser", "description": "Removes impurities without drying skin.", "price": 22.99, "category": "skincare", "image_url": "https://images.unsplash.com/photo-1556228720-195a672e8a03?w=500", "stock": 75, "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Night Repair Cream", "description": "Restore and rejuvenate while you sleep.", "price": 42.99, "category": "skincare", "image_url": "https://images.unsplash.com/photo-1570194065650-d99fb4b38b17?w=500", "stock": 45, "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
-        
-        # Life Care
-        {"id": str(uuid.uuid4()), "name": "Bamboo Toothbrush Set", "description": "Eco-friendly bamboo handles. Pack of 4.", "price": 12.99, "category": "lifecare", "image_url": "https://images.unsplash.com/photo-1601546101711-958d96b336bc?w=500", "stock": 200, "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Natural Deodorant", "description": "24-hour protection with no aluminum.", "price": 14.99, "category": "lifecare", "image_url": "https://images.unsplash.com/photo-1608248597279-f99d160bfcbc?w=500", "stock": 110, "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Organic Shampoo Bar", "description": "Zero-waste hair care. Lasts 80+ washes.", "price": 16.99, "category": "lifecare", "image_url": "https://images.unsplash.com/photo-1608181831688-3e4e3d075e7d?w=500", "stock": 85, "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Cotton Rounds (Reusable)", "description": "Washable makeup remover pads. Set of 16.", "price": 19.99, "category": "lifecare", "image_url": "https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?w=500", "stock": 70, "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
+    # Investment Plans
+    plans = [
+        {"id": str(uuid.uuid4()), "name": "Gold Starter", "min_amount": 500, "max_amount": 5000, "roi_percentage": 15, "duration_days": 30, "return_frequency": "monthly", "capital_back": True, "currency": "ZAR", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Standard", "min_amount": 5000, "max_amount": 25000, "roi_percentage": 25, "duration_days": 60, "return_frequency": "monthly", "capital_back": True, "currency": "ZAR", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Premium", "min_amount": 25000, "max_amount": 100000, "roi_percentage": 40, "duration_days": 90, "return_frequency": "monthly", "capital_back": True, "currency": "ZAR", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Elite", "min_amount": 100000, "max_amount": 500000, "roi_percentage": 60, "duration_days": 180, "return_frequency": "monthly", "capital_back": True, "currency": "ZAR", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Crypto Starter", "min_amount": 50, "max_amount": 500, "roi_percentage": 20, "duration_days": 30, "return_frequency": "monthly", "capital_back": True, "currency": "USDT", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Crypto Pro", "min_amount": 500, "max_amount": 5000, "roi_percentage": 35, "duration_days": 60, "return_frequency": "monthly", "capital_back": True, "currency": "USDT", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
     ]
+    await db.investment_plans.insert_many(plans)
     
+    # Products
+    products = [
+        {"id": str(uuid.uuid4()), "name": "22K Gold Ring - Classic", "description": "Beautiful 22K gold ring with classic design. Perfect for everyday elegance.", "price": 8500, "currency": "ZAR", "category": "rings", "image_url": "https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=500", "stock": 15, "weight_grams": 5.5, "purity": "22K", "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "24K Gold Necklace", "description": "Stunning 24K pure gold necklace. A statement piece for special occasions.", "price": 45000, "currency": "ZAR", "category": "necklaces", "image_url": "https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=500", "stock": 8, "weight_grams": 25, "purity": "24K", "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "18K Gold Earrings", "description": "Elegant 18K gold earrings with diamond accents.", "price": 12000, "currency": "ZAR", "category": "earrings", "image_url": "https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=500", "stock": 20, "weight_grams": 8, "purity": "18K", "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Bar 10g", "description": "Investment grade 24K gold bar. 10 grams of pure gold.", "price": 15000, "currency": "ZAR", "category": "bars", "image_url": "https://images.unsplash.com/photo-1610375461246-83df859d849d?w=500", "stock": 50, "weight_grams": 10, "purity": "24K", "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "22K Gold Bracelet", "description": "Luxurious 22K gold bracelet with intricate design.", "price": 18500, "currency": "ZAR", "category": "bracelets", "image_url": "https://images.unsplash.com/photo-1611652022419-a9419f74343d?w=500", "stock": 12, "weight_grams": 15, "purity": "22K", "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
+    ]
     await db.products.insert_many(products)
     
     # Create admin user
-    admin_exists = await db.users.find_one({"email": "admin@cleancare.com"})
+    admin_exists = await db.users.find_one({"email": "admin@goldenladies.com"})
     if not admin_exists:
         admin_user = {
             "id": str(uuid.uuid4()),
-            "email": "admin@cleancare.com",
+            "email": "admin@goldenladies.com",
             "password": hash_password("admin123"),
-            "name": "Admin",
-            "phone": "1234567890",
+            "full_name": "Admin",
+            "phone": None,
+            "balance_zar": 0,
+            "balance_usdt": 0,
+            "total_invested": 0,
+            "total_earnings": 0,
+            "total_withdrawn": 0,
+            "referral_code": "GLADMIN",
+            "referred_by": None,
+            "referral_count": 0,
+            "referral_earnings": 0,
+            "kyc_status": "approved",
             "is_admin": True,
+            "is_active": True,
             "created_at": datetime.now(timezone.utc).isoformat()
         }
         await db.users.insert_one(admin_user)
@@ -552,7 +788,7 @@ async def seed_database():
 
 @api_router.get("/")
 async def root():
-    return {"message": "Octavia Skincare Beauty Products API"}
+    return {"message": "Golden Ladies Jewellery API", "version": "1.0"}
 
 app.include_router(api_router)
 
@@ -564,10 +800,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
 @app.on_event("shutdown")
