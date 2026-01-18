@@ -28,16 +28,18 @@ const CheckoutPage = () => {
     });
 
     useEffect(() => {
-        if (!user) {
+        if (!loading && !user) {
             navigate('/login', { state: { from: { pathname: '/checkout' } } });
             return;
         }
-        if (cart.items.length === 0) {
+        if (!loading && cart.items.length === 0) {
             navigate('/products');
             return;
         }
-        fetchDeliveryFees();
-    }, [user, cart.items.length, navigate]);
+        if (!loading) {
+            fetchDeliveryFees();
+        }
+    }, [user, cart.items.length, navigate, loading]);
 
     const fetchDeliveryFees = async () => {
         try {
