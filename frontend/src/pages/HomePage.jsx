@@ -81,14 +81,14 @@ const HomePage = () => {
                 <div className="container-main">
                     <div className="grid lg:grid-cols-2 gap-12 items-center">
                         <div className="animate-fade-in">
-                            <span className="category-label text-accent mb-4 inline-block">Natural & Organic</span>
+                            <span className="category-label text-accent mb-4 inline-block">Octavia's Collection</span>
                             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-foreground tracking-tight leading-tight">
-                                Clean Living
+                                Beauty & Clean
                                 <br />
-                                <span className="text-primary">Starts Here</span>
+                                <span className="text-primary">Living Starts Here</span>
                             </h1>
                             <p className="text-lg text-muted-foreground mt-6 max-w-lg">
-                                Discover our curated collection of eco-friendly cleaning products, premium skincare, and sustainable life care essentials.
+                                Discover Octavia's curated collection of eco-friendly cleaning detergents, premium skincare, and sustainable life care essentials.
                             </p>
                             <div className="flex flex-wrap gap-4 mt-8">
                                 <Link to="/products">
@@ -239,10 +239,10 @@ const HomePage = () => {
                 <div className="container-main">
                     <div className="bg-primary rounded-3xl p-8 md:p-16 text-center">
                         <h2 className="text-3xl md:text-4xl font-bold text-primary-foreground">
-                            Ready to Start Your Clean Living Journey?
+                            Ready to Start Your Beauty & Clean Living Journey?
                         </h2>
                         <p className="text-primary-foreground/80 mt-4 max-w-2xl mx-auto">
-                            Join thousands of satisfied customers who have made the switch to natural, eco-friendly products for their homes and lives.
+                            Join thousands of satisfied customers who have made the switch to Octavia's natural, eco-friendly products for their homes and beauty routines.
                         </p>
                         <Link to="/products">
                             <Button className="mt-8 rounded-full bg-white text-primary hover:bg-white/90 px-8 py-6 text-base" data-testid="cta-shop-btn">
