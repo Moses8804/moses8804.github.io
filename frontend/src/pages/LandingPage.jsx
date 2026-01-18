@@ -26,7 +26,7 @@ const LandingPage = () => {
     const features = [
         { icon: Shield, title: 'Secure Investment', desc: 'Your investments are protected with bank-grade security and insurance.' },
         { icon: TrendingUp, title: 'High Returns', desc: 'Earn up to 60% ROI on your gold and crypto investments.' },
-        { icon: Users, title: 'Referral Bonus', desc: 'Earn R50 for every friend you refer to our platform.' },
+        { icon: Users, title: 'Referral Bonus', desc: 'Earn R10 for every friend you refer to our platform.' },
         { icon: Zap, title: 'Fast Withdrawals', desc: 'Quick and hassle-free withdrawal process within 24 hours.' },
     ];
 
