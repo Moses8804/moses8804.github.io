@@ -176,17 +176,55 @@ async def register(user_data: UserCreate):
     user_id = str(uuid.uuid4())
     referral_code = generate_referral_code(user_data.full_name)
     
-    # Handle referral
+    # Handle 4-level referral system
     referred_by = None
+    referral_chain = []  # Track the referral chain for multi-level bonuses
+    
     if user_data.referral_code:
         referrer = await db.users.find_one({"referral_code": user_data.referral_code})
         if referrer:
             referred_by = referrer["id"]
-            # Add referral bonus to referrer
-            await db.users.update_one(
-                {"id": referrer["id"]},
-                {"$inc": {"referral_earnings": 50, "balance_zar": 50}}  # R50 bonus
-            )
+            
+            # 4-Level Referral Bonuses (ZAR)
+            REFERRAL_BONUSES = {
+                1: 50,   # Level 1: R50 (direct referral)
+                2: 25,   # Level 2: R25
+                3: 15,   # Level 3: R15
+                4: 10,   # Level 4: R10
+            }
+            
+            # Traverse up the referral chain (up to 4 levels)
+            current_referrer = referrer
+            level = 1
+            
+            while current_referrer and level <= 4:
+                bonus = REFERRAL_BONUSES.get(level, 0)
+                if bonus > 0:
+                    await db.users.update_one(
+                        {"id": current_referrer["id"]},
+                        {"$inc": {
+                            "referral_earnings": bonus, 
+                            "balance_zar": bonus,
+                            "referral_count": 1 if level == 1 else 0
+                        }}
+                    )
+                    # Record referral bonus transaction
+                    await db.referral_bonuses.insert_one({
+                        "id": str(uuid.uuid4()),
+                        "referrer_id": current_referrer["id"],
+                        "referred_user_id": user_id,
+                        "level": level,
+                        "bonus_amount": bonus,
+                        "currency": "ZAR",
+                        "created_at": datetime.now(timezone.utc).isoformat()
+                    })
+                
+                # Move up the chain
+                if current_referrer.get("referred_by"):
+                    current_referrer = await db.users.find_one({"id": current_referrer["referred_by"]})
+                    level += 1
+                else:
+                    break
     
     user = {
         "id": user_id,
@@ -447,6 +485,12 @@ async def get_user_deposits(user: dict = Depends(get_current_user)):
 
 # =============== WITHDRAWAL ROUTES ===============
 
+WITHDRAWAL_FEE_PERCENTAGE = 5  # 5% withdrawal fee
+
+@api_router.get("/withdrawal-fee")
+async def get_withdrawal_fee():
+    return {"fee_percentage": WITHDRAWAL_FEE_PERCENTAGE}
+
 @api_router.post("/withdrawals")
 async def create_withdrawal(withdrawal: WithdrawalCreate, user: dict = Depends(get_current_user)):
     # Verify KYC
@@ -463,12 +507,19 @@ async def create_withdrawal(withdrawal: WithdrawalCreate, user: dict = Depends(g
     if withdrawal.amount < min_withdrawal:
         raise HTTPException(status_code=400, detail=f"Minimum withdrawal is {min_withdrawal} {withdrawal.currency}")
     
+    # Calculate 5% withdrawal fee
+    fee_amount = withdrawal.amount * (WITHDRAWAL_FEE_PERCENTAGE / 100)
+    net_amount = withdrawal.amount - fee_amount
+    
     withdrawal_id = str(uuid.uuid4())
     
     withdrawal_data = {
         "id": withdrawal_id,
         "user_id": user["id"],
         "amount": withdrawal.amount,
+        "fee_percentage": WITHDRAWAL_FEE_PERCENTAGE,
+        "fee_amount": fee_amount,
+        "net_amount": net_amount,
         "currency": withdrawal.currency,
         "payment_method": withdrawal.payment_method,
         "wallet_address": withdrawal.wallet_address,
@@ -483,13 +534,20 @@ async def create_withdrawal(withdrawal: WithdrawalCreate, user: dict = Depends(g
     
     await db.withdrawals.insert_one(withdrawal_data)
     
-    # Hold the balance
+    # Hold the balance (full amount including fee)
     await db.users.update_one(
         {"id": user["id"]},
         {"$inc": {balance_field: -withdrawal.amount}}
     )
     
-    return {"message": "Withdrawal request submitted", "withdrawal_id": withdrawal_id}
+    return {
+        "message": "Withdrawal request submitted", 
+        "withdrawal_id": withdrawal_id,
+        "amount": withdrawal.amount,
+        "fee_percentage": WITHDRAWAL_FEE_PERCENTAGE,
+        "fee_amount": fee_amount,
+        "net_amount": net_amount
+    }
 
 @api_router.get("/withdrawals")
 async def get_user_withdrawals(user: dict = Depends(get_current_user)):
@@ -523,13 +581,38 @@ async def get_user_transactions(user: dict = Depends(get_current_user), limit: i
 
 @api_router.get("/referrals")
 async def get_referral_info(user: dict = Depends(get_current_user)):
-    referrals = await db.users.find({"referred_by": user["id"]}, {"_id": 0, "password": 0}).to_list(100)
+    # Get direct referrals (Level 1)
+    level1_referrals = await db.users.find({"referred_by": user["id"]}, {"_id": 0, "password": 0}).to_list(100)
+    
+    # Get Level 2 referrals (referrals of your referrals)
+    level1_ids = [r["id"] for r in level1_referrals]
+    level2_referrals = await db.users.find({"referred_by": {"$in": level1_ids}}, {"_id": 0, "password": 0}).to_list(500) if level1_ids else []
+    
+    # Get Level 3 referrals
+    level2_ids = [r["id"] for r in level2_referrals]
+    level3_referrals = await db.users.find({"referred_by": {"$in": level2_ids}}, {"_id": 0, "password": 0}).to_list(500) if level2_ids else []
+    
+    # Get Level 4 referrals
+    level3_ids = [r["id"] for r in level3_referrals]
+    level4_referrals = await db.users.find({"referred_by": {"$in": level3_ids}}, {"_id": 0, "password": 0}).to_list(500) if level3_ids else []
+    
+    # Get bonus history
+    bonus_history = await db.referral_bonuses.find({"referrer_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    
     return {
         "referral_code": user.get("referral_code"),
         "referral_link": f"https://goldenladies.com/register?ref={user.get('referral_code')}",
-        "total_referrals": len(referrals),
+        "total_referrals": len(level1_referrals),
         "referral_earnings": user.get("referral_earnings", 0),
-        "referrals": [{"id": r["id"], "name": r["full_name"], "joined": r["created_at"]} for r in referrals]
+        "level_stats": {
+            "level_1": {"count": len(level1_referrals), "bonus_per_referral": 50},
+            "level_2": {"count": len(level2_referrals), "bonus_per_referral": 25},
+            "level_3": {"count": len(level3_referrals), "bonus_per_referral": 15},
+            "level_4": {"count": len(level4_referrals), "bonus_per_referral": 10},
+        },
+        "total_network": len(level1_referrals) + len(level2_referrals) + len(level3_referrals) + len(level4_referrals),
+        "referrals": [{"id": r["id"], "name": r["full_name"], "joined": r["created_at"], "level": 1} for r in level1_referrals],
+        "bonus_history": bonus_history
     }
 
 # =============== GOLD SHOP ROUTES ===============
