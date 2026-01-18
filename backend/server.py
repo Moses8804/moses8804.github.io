@@ -830,29 +830,35 @@ async def process_withdrawal(withdrawal_id: str, status: str, notes: Optional[st
 
 @api_router.post("/seed")
 async def seed_database():
-    # Check if already seeded
-    existing = await db.investment_plans.count_documents({})
-    if existing > 0:
-        return {"message": "Database already seeded"}
+    # Clear old data and reseed
+    await db.investment_plans.delete_many({})
+    await db.products.delete_many({})
     
     # Investment Plans - Daily Returns
     plans = [
-        {"id": str(uuid.uuid4()), "name": "Gold Starter", "min_amount": 500, "max_amount": 5000, "roi_percentage": 15, "duration_days": 30, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Gold Standard", "min_amount": 5000, "max_amount": 25000, "roi_percentage": 25, "duration_days": 60, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Gold Premium", "min_amount": 25000, "max_amount": 100000, "roi_percentage": 40, "duration_days": 90, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Gold Elite", "min_amount": 100000, "max_amount": 500000, "roi_percentage": 60, "duration_days": 180, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Crypto Starter", "min_amount": 50, "max_amount": 500, "roi_percentage": 20, "duration_days": 30, "return_frequency": "daily", "capital_back": True, "currency": "USDT", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Crypto Pro", "min_amount": 500, "max_amount": 5000, "roi_percentage": 35, "duration_days": 60, "return_frequency": "daily", "capital_back": True, "currency": "USDT", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Starter", "min_amount": 200, "max_amount": 500, "roi_percentage": 6.5, "duration_days": 10, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Standard", "min_amount": 500, "max_amount": 5000, "roi_percentage": 8, "duration_days": 15, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Premium", "min_amount": 5000, "max_amount": 25000, "roi_percentage": 10, "duration_days": 20, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Elite", "min_amount": 25000, "max_amount": 100000, "roi_percentage": 12, "duration_days": 30, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Crypto Starter", "min_amount": 20, "max_amount": 100, "roi_percentage": 7, "duration_days": 10, "return_frequency": "daily", "capital_back": True, "currency": "USDT", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Crypto Pro", "min_amount": 100, "max_amount": 1000, "roi_percentage": 9, "duration_days": 15, "return_frequency": "daily", "capital_back": True, "currency": "USDT", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
     ]
     await db.investment_plans.insert_many(plans)
     
-    # Products
+    # Gold Jewelry Products
     products = [
         {"id": str(uuid.uuid4()), "name": "22K Gold Ring - Classic", "description": "Beautiful 22K gold ring with classic design. Perfect for everyday elegance.", "price": 8500, "currency": "ZAR", "category": "rings", "image_url": "https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=500", "stock": 15, "weight_grams": 5.5, "purity": "22K", "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
         {"id": str(uuid.uuid4()), "name": "24K Gold Necklace", "description": "Stunning 24K pure gold necklace. A statement piece for special occasions.", "price": 45000, "currency": "ZAR", "category": "necklaces", "image_url": "https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=500", "stock": 8, "weight_grams": 25, "purity": "24K", "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
         {"id": str(uuid.uuid4()), "name": "18K Gold Earrings", "description": "Elegant 18K gold earrings with diamond accents.", "price": 12000, "currency": "ZAR", "category": "earrings", "image_url": "https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=500", "stock": 20, "weight_grams": 8, "purity": "18K", "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
         {"id": str(uuid.uuid4()), "name": "Gold Bar 10g", "description": "Investment grade 24K gold bar. 10 grams of pure gold.", "price": 15000, "currency": "ZAR", "category": "bars", "image_url": "https://images.unsplash.com/photo-1610375461246-83df859d849d?w=500", "stock": 50, "weight_grams": 10, "purity": "24K", "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
         {"id": str(uuid.uuid4()), "name": "22K Gold Bracelet", "description": "Luxurious 22K gold bracelet with intricate design.", "price": 18500, "currency": "ZAR", "category": "bracelets", "image_url": "https://images.unsplash.com/photo-1611652022419-a9419f74343d?w=500", "stock": 12, "weight_grams": 15, "purity": "22K", "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Wedding Band Set", "description": "Matching 22K gold wedding bands for couples.", "price": 22000, "currency": "ZAR", "category": "rings", "image_url": "https://images.unsplash.com/photo-1515377905703-c4788e51af15?w=500", "stock": 10, "weight_grams": 12, "purity": "22K", "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Chain Necklace", "description": "Classic 18K gold chain necklace, 50cm length.", "price": 28000, "currency": "ZAR", "category": "necklaces", "image_url": "https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=500", "stock": 15, "weight_grams": 18, "purity": "18K", "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Stud Earrings", "description": "Simple and elegant 24K gold stud earrings.", "price": 6500, "currency": "ZAR", "category": "earrings", "image_url": "https://images.unsplash.com/photo-1630019852942-f89202989a59?w=500", "stock": 25, "weight_grams": 4, "purity": "24K", "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Bar 50g", "description": "Investment grade 24K gold bar. 50 grams of pure gold.", "price": 72000, "currency": "ZAR", "category": "bars", "image_url": "https://images.unsplash.com/photo-1624365168968-f283d506c6b6?w=500", "stock": 20, "weight_grams": 50, "purity": "24K", "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Bangle", "description": "Traditional 22K gold bangle with ethnic design.", "price": 35000, "currency": "ZAR", "category": "bracelets", "image_url": "https://images.unsplash.com/photo-1573408301185-9146fe634ad0?w=500", "stock": 8, "weight_grams": 28, "purity": "22K", "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Diamond Gold Ring", "description": "18K gold ring with 0.5 carat diamond.", "price": 55000, "currency": "ZAR", "category": "rings", "image_url": "https://images.unsplash.com/photo-1603561591411-07134e71a2a9?w=500", "stock": 5, "weight_grams": 6, "purity": "18K", "featured": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Pendant Necklace", "description": "Elegant 22K gold pendant with delicate chain.", "price": 19500, "currency": "ZAR", "category": "necklaces", "image_url": "https://images.unsplash.com/photo-1602173574767-37ac01994b2a?w=500", "stock": 18, "weight_grams": 10, "purity": "22K", "featured": False, "created_at": datetime.now(timezone.utc).isoformat()},
     ]
     await db.products.insert_many(products)
     
