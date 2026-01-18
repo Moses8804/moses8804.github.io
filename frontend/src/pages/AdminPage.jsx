@@ -26,7 +26,7 @@ import { toast } from 'sonner';
 import { Toaster } from '../components/ui/sonner';
 
 const AdminPage = () => {
-    const { user, logout } = useAuth();
+    const { user, logout, loading: authLoading } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
     const [activeTab, setActiveTab] = useState('dashboard');
@@ -40,12 +40,14 @@ const AdminPage = () => {
     const [orderFilter, setOrderFilter] = useState('all');
 
     useEffect(() => {
-        if (!user?.is_admin) {
+        if (!authLoading && !user?.is_admin) {
             navigate('/login');
             return;
         }
-        fetchData();
-    }, [user, navigate]);
+        if (!authLoading && user?.is_admin) {
+            fetchData();
+        }
+    }, [user, navigate, authLoading]);
 
     const fetchData = async () => {
         try {
