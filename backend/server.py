@@ -321,6 +321,14 @@ async def delete_investment_plan(plan_id: str, admin: dict = Depends(get_admin_u
 
 # =============== INVESTMENTS ROUTES ===============
 
+# 4-Level Referral Bonus Percentages
+REFERRAL_BONUS_PERCENTAGES = {
+    1: 6,   # Level 1: 6%
+    2: 4,   # Level 2: 4%
+    3: 2,   # Level 3: 2%
+    4: 1,   # Level 4: 1%
+}
+
 @api_router.post("/investments")
 async def create_investment(investment: InvestmentCreate, user: dict = Depends(get_current_user)):
     # Verify KYC
@@ -375,7 +383,47 @@ async def create_investment(investment: InvestmentCreate, user: dict = Depends(g
         }
     )
     
-    return {k: v for k, v in inv_data.items() if k != "_id"}
+    # Pay 4-level referral bonuses (percentage of investment)
+    if user.get("referred_by"):
+        current_referrer_id = user["referred_by"]
+        level = 1
+        
+        while current_referrer_id and level <= 4:
+            referrer = await db.users.find_one({"id": current_referrer_id})
+            if not referrer:
+                break
+            
+            bonus_percentage = REFERRAL_BONUS_PERCENTAGES.get(level, 0)
+            bonus_amount = investment.amount * (bonus_percentage / 100)
+            
+            if bonus_amount > 0:
+                # Add bonus to referrer's balance
+                await db.users.update_one(
+                    {"id": referrer["id"]},
+                    {"$inc": {"referral_earnings": bonus_amount, "balance_zar": bonus_amount}}
+                )
+                
+                # Record referral bonus
+                await db.referral_bonuses.insert_one({
+                    "id": str(uuid.uuid4()),
+                    "referrer_id": referrer["id"],
+                    "referred_user_id": user["id"],
+                    "investment_id": investment_id,
+                    "level": level,
+                    "bonus_percentage": bonus_percentage,
+                    "investment_amount": investment.amount,
+                    "bonus_amount": bonus_amount,
+                    "currency": "ZAR",
+                    "created_at": datetime.now(timezone.utc).isoformat()
+                })
+            
+            # Move up the chain
+            current_referrer_id = referrer.get("referred_by")
+            level += 1
+    
+    if "_id" in inv_data:
+        del inv_data["_id"]
+    return inv_data
 
 @api_router.get("/investments")
 async def get_user_investments(user: dict = Depends(get_current_user)):
