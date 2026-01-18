@@ -836,6 +836,7 @@ async def seed_database():
     
     # Investment Plans - Daily Returns
     plans = [
+        {"id": str(uuid.uuid4()), "name": "Gold Basic", "min_amount": 200, "max_amount": 500, "roi_percentage": 5, "duration_days": 10, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
         {"id": str(uuid.uuid4()), "name": "Gold Starter", "min_amount": 200, "max_amount": 500, "roi_percentage": 6.5, "duration_days": 10, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
         {"id": str(uuid.uuid4()), "name": "Gold Standard", "min_amount": 500, "max_amount": 5000, "roi_percentage": 8, "duration_days": 15, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
         {"id": str(uuid.uuid4()), "name": "Gold Premium", "min_amount": 5000, "max_amount": 25000, "roi_percentage": 10, "duration_days": 20, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
