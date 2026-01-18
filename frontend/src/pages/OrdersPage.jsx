@@ -8,16 +8,18 @@ import { Layout } from '../components/Layout';
 const OrdersPage = () => {
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
     const navigate = useNavigate();
 
     useEffect(() => {
-        if (!user) {
+        if (!authLoading && !user) {
             navigate('/login', { state: { from: { pathname: '/orders' } } });
             return;
         }
-        fetchOrders();
-    }, [user, navigate]);
+        if (!authLoading && user) {
+            fetchOrders();
+        }
+    }, [user, navigate, authLoading]);
 
     const fetchOrders = async () => {
         try {
