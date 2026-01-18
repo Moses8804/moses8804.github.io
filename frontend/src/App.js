@@ -1,38 +1,54 @@
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
-import { CartProvider } from "./context/CartContext";
 import { Toaster } from "./components/ui/sonner";
 
 // Pages
-import HomePage from "./pages/HomePage";
-import ProductsPage from "./pages/ProductsPage";
-import ProductDetailPage from "./pages/ProductDetailPage";
+import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
-import CheckoutPage from "./pages/CheckoutPage";
-import OrdersPage from "./pages/OrdersPage";
-import OrderDetailPage from "./pages/OrderDetailPage";
-import AdminPage from "./pages/AdminPage";
+import RegisterPage from "./pages/RegisterPage";
+import DashboardPage from "./pages/DashboardPage";
+import PlansPage from "./pages/PlansPage";
+import DepositPage from "./pages/DepositPage";
+import WithdrawPage from "./pages/WithdrawPage";
+import TransactionsPage from "./pages/TransactionsPage";
+import ReferralsPage from "./pages/ReferralsPage";
+import KYCPage from "./pages/KYCPage";
+import ShopPage from "./pages/ShopPage";
+import AdminDashboard from "./pages/admin/AdminDashboard";
+import AdminUsers from "./pages/admin/AdminUsers";
+import AdminKYC from "./pages/admin/AdminKYC";
+import AdminDeposits from "./pages/admin/AdminDeposits";
+import AdminWithdrawals from "./pages/admin/AdminWithdrawals";
+import AdminPlans from "./pages/admin/AdminPlans";
 
 function App() {
     return (
         <div className="App">
             <AuthProvider>
-                <CartProvider>
-                    <BrowserRouter>
-                        <Routes>
-                            <Route path="/" element={<HomePage />} />
-                            <Route path="/products" element={<ProductsPage />} />
-                            <Route path="/products/:id" element={<ProductDetailPage />} />
-                            <Route path="/login" element={<LoginPage />} />
-                            <Route path="/checkout" element={<CheckoutPage />} />
-                            <Route path="/orders" element={<OrdersPage />} />
-                            <Route path="/orders/:id" element={<OrderDetailPage />} />
-                            <Route path="/admin" element={<AdminPage />} />
-                        </Routes>
-                    </BrowserRouter>
-                    <Toaster position="top-right" />
-                </CartProvider>
+                <BrowserRouter>
+                    <Routes>
+                        <Route path="/" element={<LandingPage />} />
+                        <Route path="/login" element={<LoginPage />} />
+                        <Route path="/register" element={<RegisterPage />} />
+                        <Route path="/dashboard" element={<DashboardPage />} />
+                        <Route path="/plans" element={<PlansPage />} />
+                        <Route path="/deposit" element={<DepositPage />} />
+                        <Route path="/withdraw" element={<WithdrawPage />} />
+                        <Route path="/transactions" element={<TransactionsPage />} />
+                        <Route path="/referrals" element={<ReferralsPage />} />
+                        <Route path="/kyc" element={<KYCPage />} />
+                        <Route path="/shop" element={<ShopPage />} />
+                        <Route path="/admin" element={<AdminDashboard />} />
+                        <Route path="/admin/users" element={<AdminUsers />} />
+                        <Route path="/admin/kyc" element={<AdminKYC />} />
+                        <Route path="/admin/deposits" element={<AdminDeposits />} />
+                        <Route path="/admin/withdrawals" element={<AdminWithdrawals />} />
+                        <Route path="/admin/plans" element={<AdminPlans />} />
+                        <Route path="*" element={<Navigate to="/" />} />
+                    </Routes>
+                </BrowserRouter>
+                <Toaster position="top-right" />
             </AuthProvider>
         </div>
     );
