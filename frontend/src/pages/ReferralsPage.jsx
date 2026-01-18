@@ -87,7 +87,7 @@ const ReferralsPage = () => {
                                 </div>
                                 <p className="text-white/50 text-sm">Bonus Per Referral</p>
                             </div>
-                            <p className="text-3xl font-bold text-primary">R50</p>
+                            <p className="text-3xl font-bold text-primary">R10</p>
                         </div>
                     </div>
 
@@ -121,7 +121,7 @@ const ReferralsPage = () => {
                                                 </p>
                                             </div>
                                         </div>
-                                        <span className="text-green-400 font-medium">+R50</span>
+                                        <span className="text-green-400 font-medium">+R10</span>
                                     </div>
                                 ))}
                             </div>
@@ -156,8 +156,8 @@ const ReferralsPage = () => {
                                 <span className="text-primary-foreground font-bold text-sm">3</span>
                             </div>
                             <div>
-                                <p className="text-white font-medium">You Earn R50</p>
-                                <p className="text-white/50 text-sm">Get instant R50 bonus added to your balance</p>
+                                <p className="text-white font-medium">You Earn R10</p>
+                                <p className="text-white/50 text-sm">Get instant R10 bonus added to your balance</p>
                             </div>
                         </div>
                     </div>
