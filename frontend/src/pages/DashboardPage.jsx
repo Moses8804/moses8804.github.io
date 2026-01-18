@@ -244,20 +244,61 @@ const DashboardPage = () => {
                         </div>
                     ) : (
                         <div className="space-y-4">
-                            {investments.slice(0, 3).map((inv) => (
-                                <div key={inv.id} className="transaction-item">
-                                    <div>
-                                        <p className="text-white font-medium">{inv.plan_name}</p>
-                                        <p className="text-white/50 text-sm">{inv.currency === 'ZAR' ? 'R' : ''}{inv.amount.toLocaleString()} {inv.currency === 'USDT' ? 'USDT' : ''}</p>
+                            {investments.slice(0, 3).map((inv) => {
+                                const startDate = new Date(inv.start_date || inv.created_at);
+                                const now = new Date();
+                                const daysPassed = Math.floor((now - startDate) / (1000 * 60 * 60 * 24));
+                                const daysRemaining = Math.max(0, inv.duration_days - daysPassed);
+                                const dailyProfit = (inv.amount * inv.roi_percentage / 100) / inv.duration_days;
+                                const totalEarned = dailyProfit * Math.min(daysPassed, inv.duration_days);
+                                const progress = Math.min(100, (daysPassed / inv.duration_days) * 100);
+                                
+                                return (
+                                    <div key={inv.id} className="p-4 bg-white/5 rounded-xl border border-white/10">
+                                        <div className="flex justify-between items-start mb-3">
+                                            <div>
+                                                <p className="text-white font-medium">{inv.plan_name}</p>
+                                                <p className="text-primary text-lg font-bold">
+                                                    {inv.currency === 'ZAR' ? 'R' : ''}{inv.amount.toLocaleString()}{inv.currency === 'USDT' ? ' USDT' : ''}
+                                                </p>
+                                            </div>
+                                            <span className={`badge ${inv.status === 'active' ? 'badge-active' : 'badge-approved'}`}>
+                                                {inv.status}
+                                            </span>
+                                        </div>
+                                        
+                                        {/* Progress Bar */}
+                                        <div className="mb-3">
+                                            <div className="flex justify-between text-xs text-white/50 mb-1">
+                                                <span>Progress</span>
+                                                <span>{Math.round(progress)}%</span>
+                                            </div>
+                                            <div className="h-2 bg-white/10 rounded-full overflow-hidden">
+                                                <div 
+                                                    className="h-full bg-gradient-to-r from-primary to-accent rounded-full transition-all"
+                                                    style={{ width: `${progress}%` }}
+                                                />
+                                            </div>
+                                        </div>
+                                        
+                                        {/* Stats */}
+                                        <div className="grid grid-cols-3 gap-2 text-center">
+                                            <div className="bg-white/5 rounded-lg p-2">
+                                                <p className="text-xs text-white/50">Daily Profit</p>
+                                                <p className="text-green-400 font-bold text-sm">+R{dailyProfit.toFixed(2)}</p>
+                                            </div>
+                                            <div className="bg-white/5 rounded-lg p-2">
+                                                <p className="text-xs text-white/50">Earned</p>
+                                                <p className="text-primary font-bold text-sm">R{totalEarned.toFixed(2)}</p>
+                                            </div>
+                                            <div className="bg-white/5 rounded-lg p-2">
+                                                <p className="text-xs text-white/50">Days Left</p>
+                                                <p className="text-white font-bold text-sm">{daysRemaining}</p>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div className="text-right">
-                                        <p className="text-primary font-medium">+{inv.roi_percentage}%</p>
-                                        <span className={`badge ${inv.status === 'active' ? 'badge-active' : 'badge-approved'}`}>
-                                            {inv.status}
-                                        </span>
-                                    </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     )}
                 </div>
