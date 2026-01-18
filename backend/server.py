@@ -448,6 +448,11 @@ PAYMENT_DETAILS = {
     }
 }
 
+MINIMUM_DEPOSIT = {
+    "ZAR": 200,  # R200 minimum deposit
+    "USDT": 20   # 20 USDT minimum deposit
+}
+
 @api_router.get("/deposits/payment-details")
 async def get_payment_details(user: dict = Depends(get_current_user)):
     details = {}
@@ -455,10 +460,19 @@ async def get_payment_details(user: dict = Depends(get_current_user)):
         details[method] = {**info}
         if "reference" in details[method]:
             details[method]["reference"] = details[method]["reference"].format(user_id=user["id"][:8].upper())
+    details["minimum_deposit"] = MINIMUM_DEPOSIT
     return details
 
 @api_router.post("/deposits")
 async def create_deposit(deposit: DepositCreate, user: dict = Depends(get_current_user)):
+    # Check minimum deposit
+    min_deposit = MINIMUM_DEPOSIT.get(deposit.currency, 200)
+    if deposit.amount < min_deposit:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Minimum deposit is {deposit.currency == 'ZAR' and 'R' or ''}{min_deposit}{deposit.currency == 'USDT' and ' USDT' or ''}"
+        )
+    
     deposit_id = str(uuid.uuid4())
     
     deposit_data = {
