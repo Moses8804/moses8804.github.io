@@ -82,8 +82,14 @@ const CheckoutPage = () => {
         }
     };
 
-    if (!user || cart.items.length === 0) {
-        return null;
+    if (loading || !user || cart.items.length === 0) {
+        return (
+            <Layout>
+                <div className="min-h-[50vh] flex items-center justify-center">
+                    <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
+                </div>
+            </Layout>
+        );
     }
 
     return (
