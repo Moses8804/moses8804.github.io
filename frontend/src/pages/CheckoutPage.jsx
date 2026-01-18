@@ -266,11 +266,11 @@ const CheckoutPage = () => {
 
                                 <Button
                                     type="submit"
-                                    disabled={loading}
+                                    disabled={submitting}
                                     className="w-full rounded-full bg-accent hover:bg-accent/90 text-accent-foreground py-6 text-lg lg:hidden"
                                     data-testid="place-order-btn-mobile"
                                 >
-                                    {loading ? 'Processing...' : `Place Order - $${total.toFixed(2)}`}
+                                    {submitting ? 'Processing...' : `Place Order - $${total.toFixed(2)}`}
                                 </Button>
                             </form>
                         </div>
