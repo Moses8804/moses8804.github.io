@@ -412,7 +412,8 @@ async def create_order(order_data: OrderCreate, user: dict = Depends(get_current
     # Clear cart
     await db.carts.update_one({"user_id": user["id"]}, {"$set": {"items": []}})
     
-    del order["_id"] if "_id" in order else None
+    if "_id" in order:
+        del order["_id"]
     return order
 
 @api_router.get("/orders")
