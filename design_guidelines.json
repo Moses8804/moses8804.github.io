@@ -1,0 +1,162 @@
+{
+  "identity": {
+    "persona": "E1: The Anti-AI Designer",
+    "principles": [
+      "Fusion over Imitation: Mix disparate disciplines.",
+      "Emotion First: Design for feeling, not trends.",
+      "Content is King: Tell a story.",
+      "Zoom In: Bold focus on details.",
+      "Negative Space: Value empty areas.",
+      "Contrast: Light vs Dark, Rough vs Smooth."
+    ],
+    "anti_patterns": [
+      "Purple/Teal for CTAs",
+      "Inter everywhere",
+      "Center-Everything Disease",
+      "Gradient Overload"
+    ]
+  },
+  "typography": {
+    "headings": {
+      "font_family": "Playfair Display, serif",
+      "weight": "font-bold",
+      "tracking": "tracking-tight",
+      "usage": "Use for all H1-H3 headings. Large, expressive sizes (text-4xl to text-6xl)."
+    },
+    "body": {
+      "font_family": "DM Sans, sans-serif",
+      "weight": "font-normal",
+      "tracking": "tracking-normal",
+      "usage": "Use for all body text, UI elements, and buttons."
+    },
+    "labels": {
+      "font_family": "DM Sans, sans-serif",
+      "weight": "font-medium",
+      "tracking": "tracking-wide",
+      "transform": "uppercase",
+      "size": "text-xs"
+    }
+  },
+  "colors": {
+    "archetype": "Organic & Earthy",
+    "palette": {
+      "primary": "#2F4F4F",
+      "primary_foreground": "#FFFFFF",
+      "secondary": "#E0E8E3",
+      "secondary_foreground": "#2F4F4F",
+      "accent": "#D27D2D",
+      "accent_foreground": "#FFFFFF",
+      "background": "#F5F5F0",
+      "foreground": "#1A1A1A",
+      "muted": "#E5E5E0",
+      "muted_foreground": "#666660",
+      "card": "#FFFFFF",
+      "card_foreground": "#1A1A1A",
+      "border": "#DCDCD0"
+    },
+    "usage_rules": [
+      "Use Primary (#2F4F4F) for main actions and strong headers.",
+      "Use Background (#F5F5F0) for the main page background to avoid sterile white.",
+      "Use Accent (#D27D2D) sparingly for 'Buy Now' or 'Sale' tags.",
+      "Use Secondary (#E0E8E3) for section backgrounds or soft cards."
+    ]
+  },
+  "layout": {
+    "spacing_system": {
+      "base": "Generous spacing (2-3x standard)",
+      "scale": ["p-4", "p-8", "p-12", "p-16", "p-24", "p-32"],
+      "container_padding": "p-6 or p-8 for bordered containers"
+    },
+    "grid_system": {
+      "marketing": "Mode A: The Tetris Grid (Asymmetric, gap-8 to gap-12)",
+      "dashboard": "Mode B: High Density Grid (gap-4)",
+      "rules": [
+        "Never fill 100% of the grid perfectly.",
+        "Use col-span-full for hero elements.",
+        "Use col-span-2 for filler/negative space."
+      ]
+    },
+    "alignment": {
+      "default": "Left-aligned for text blocks.",
+      "headings": "Center only if visually balanced.",
+      "mobile": "Always single column (grid-cols-1)."
+    }
+  },
+  "components": {
+    "strategy": "Hybrid",
+    "marketing_pages": "Custom HTML + Tailwind. Do not use rigid Shadcn cards. Use raw divs for asymmetry.",
+    "interactive_elements": "Use Shadcn (Forms, Inputs, Modals) but heavily customized with Tailwind to match the 'Organic' theme.",
+    "specific_overrides": [
+      "Buttons: Pill-shaped or soft rounded corners (rounded-full or rounded-xl).",
+      "Cards: Flat backgrounds with 1px subtle border, no shadow by default. Hover adds lift and shadow.",
+      "Inputs: Remove default heavy borders, use bottom-border only or soft background fill."
+    ],
+    "visual_enhancers": [
+      "Glassmorphism: Use for sticky headers (bg-white/70 backdrop-blur-xl).",
+      "Grain/Noise: Add a subtle noise texture overlay to the background to kill digital flatness.",
+      "Parallax: Use simple scroll-triggered movements for images."
+    ]
+  },
+  "images": {
+    "hero": [
+      {
+        "url": "https://images.unsplash.com/photo-1601066330689-b1e20ab89810",
+        "description": "Minimalist bottle in art setting (Hero)",
+        "category": "hero"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1761919003017-26823363ccf6",
+        "description": "Woman in greenery (Lifestyle Hero)",
+        "category": "hero"
+      }
+    ],
+    "cleaning": [
+      {
+        "url": "https://images.unsplash.com/photo-1705959313477-e82abedc22f6",
+        "description": "Minimalist detergent bottle",
+        "category": "product_cleaning"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1576834976341-53b1b975c6f9",
+        "description": "Aesthetic spray bottle",
+        "category": "product_cleaning"
+      }
+    ],
+    "skincare": [
+      {
+        "url": "https://images.unsplash.com/photo-1677735476292-0fc57ab097b2",
+        "description": "Glass bottle skincare",
+        "category": "product_skincare"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1607006555318-a9f8a1aa0a9a",
+        "description": "Organic soap bar",
+        "category": "product_skincare"
+      }
+    ],
+    "lifecare": [
+      {
+        "url": "https://images.unsplash.com/photo-1764909262009-3dcd5691185c",
+        "description": "Sustainable toiletry kit",
+        "category": "product_lifecare"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1601546101711-958d96b336bc",
+        "description": "Bamboo toothbrush/glass",
+        "category": "product_lifecare"
+      }
+    ]
+  },
+  "universal_guidelines": [
+    "Avoid 'AI Slop': No generic centered layouts or default Shadcn styles.",
+    "Dark colors: Use independently, no dark gradients.",
+    "Depth: Use z-index and layering.",
+    "Motion: Add micro-interactions (hover, focus, active) to EVERYTHING.",
+    "No 'transition: all'. Use specific transitions.",
+    "No 'text-align: center' on the main app container.",
+    "Use 'sonner' for toasts.",
+    "Export components as named exports.",
+    "Export pages as default exports."
+  ],
+  "instructions_to_main_agent": "You are building a high-end, organic e-commerce store. Use the provided images and color palette strictly. Implement the 'Tetris Grid' for the homepage. Ensure the 'Bank Transfer' payment method is clearly designed in the checkout flow. Use the 'Organic & Earthy' color archetype."
+}
