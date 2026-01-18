@@ -15,7 +15,7 @@ const CheckoutPage = () => {
     const { user, loading } = useAuth();
     const navigate = useNavigate();
 
-    const [loading, setLoading] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
     const [deliveryFees, setDeliveryFees] = useState({ standard: 5, express: 15, free_threshold: 50 });
     const [deliveryType, setDeliveryType] = useState('standard');
     const [formData, setFormData] = useState({
