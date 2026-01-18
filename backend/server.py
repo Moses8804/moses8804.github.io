@@ -835,14 +835,14 @@ async def seed_database():
     if existing > 0:
         return {"message": "Database already seeded"}
     
-    # Investment Plans
+    # Investment Plans - Daily Returns
     plans = [
-        {"id": str(uuid.uuid4()), "name": "Gold Starter", "min_amount": 500, "max_amount": 5000, "roi_percentage": 15, "duration_days": 30, "return_frequency": "monthly", "capital_back": True, "currency": "ZAR", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Gold Standard", "min_amount": 5000, "max_amount": 25000, "roi_percentage": 25, "duration_days": 60, "return_frequency": "monthly", "capital_back": True, "currency": "ZAR", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Gold Premium", "min_amount": 25000, "max_amount": 100000, "roi_percentage": 40, "duration_days": 90, "return_frequency": "monthly", "capital_back": True, "currency": "ZAR", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Gold Elite", "min_amount": 100000, "max_amount": 500000, "roi_percentage": 60, "duration_days": 180, "return_frequency": "monthly", "capital_back": True, "currency": "ZAR", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Crypto Starter", "min_amount": 50, "max_amount": 500, "roi_percentage": 20, "duration_days": 30, "return_frequency": "monthly", "capital_back": True, "currency": "USDT", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
-        {"id": str(uuid.uuid4()), "name": "Crypto Pro", "min_amount": 500, "max_amount": 5000, "roi_percentage": 35, "duration_days": 60, "return_frequency": "monthly", "capital_back": True, "currency": "USDT", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Starter", "min_amount": 500, "max_amount": 5000, "roi_percentage": 15, "duration_days": 30, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Standard", "min_amount": 5000, "max_amount": 25000, "roi_percentage": 25, "duration_days": 60, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Premium", "min_amount": 25000, "max_amount": 100000, "roi_percentage": 40, "duration_days": 90, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Gold Elite", "min_amount": 100000, "max_amount": 500000, "roi_percentage": 60, "duration_days": 180, "return_frequency": "daily", "capital_back": True, "currency": "ZAR", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Crypto Starter", "min_amount": 50, "max_amount": 500, "roi_percentage": 20, "duration_days": 30, "return_frequency": "daily", "capital_back": True, "currency": "USDT", "featured": False, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": str(uuid.uuid4()), "name": "Crypto Pro", "min_amount": 500, "max_amount": 5000, "roi_percentage": 35, "duration_days": 60, "return_frequency": "daily", "capital_back": True, "currency": "USDT", "featured": True, "active": True, "created_at": datetime.now(timezone.utc).isoformat()},
     ]
     await db.investment_plans.insert_many(plans)
     
