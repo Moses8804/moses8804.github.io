@@ -176,7 +176,7 @@ async def register(user_data: UserCreate):
     user_id = str(uuid.uuid4())
     referral_code = generate_referral_code(user_data.full_name)
     
-    # Handle 4-level referral system
+    # Handle 4-level referral system with percentage bonuses
     referred_by = None
     referral_chain = []  # Track the referral chain for multi-level bonuses
     
@@ -185,46 +185,15 @@ async def register(user_data: UserCreate):
         if referrer:
             referred_by = referrer["id"]
             
-            # 4-Level Referral Bonuses (ZAR)
-            REFERRAL_BONUSES = {
-                1: 50,   # Level 1: R50 (direct referral)
-                2: 25,   # Level 2: R25
-                3: 15,   # Level 3: R15
-                4: 10,   # Level 4: R10
-            }
+            # 4-Level Referral Bonus Percentages (applied when referred user invests)
+            # Level 1: 6%, Level 2: 4%, Level 3: 2%, Level 4: 1%
+            # Store referral chain for later bonus calculation
             
-            # Traverse up the referral chain (up to 4 levels)
-            current_referrer = referrer
-            level = 1
-            
-            while current_referrer and level <= 4:
-                bonus = REFERRAL_BONUSES.get(level, 0)
-                if bonus > 0:
-                    await db.users.update_one(
-                        {"id": current_referrer["id"]},
-                        {"$inc": {
-                            "referral_earnings": bonus, 
-                            "balance_zar": bonus,
-                            "referral_count": 1 if level == 1 else 0
-                        }}
-                    )
-                    # Record referral bonus transaction
-                    await db.referral_bonuses.insert_one({
-                        "id": str(uuid.uuid4()),
-                        "referrer_id": current_referrer["id"],
-                        "referred_user_id": user_id,
-                        "level": level,
-                        "bonus_amount": bonus,
-                        "currency": "ZAR",
-                        "created_at": datetime.now(timezone.utc).isoformat()
-                    })
-                
-                # Move up the chain
-                if current_referrer.get("referred_by"):
-                    current_referrer = await db.users.find_one({"id": current_referrer["referred_by"]})
-                    level += 1
-                else:
-                    break
+            # Update direct referrer count
+            await db.users.update_one(
+                {"id": referrer["id"]},
+                {"$inc": {"referral_count": 1}}
+            )
     
     user = {
         "id": user_id,
