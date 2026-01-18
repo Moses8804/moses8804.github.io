@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 
 const CheckoutPage = () => {
     const { cart, fetchCart } = useCart();
-    const { user } = useAuth();
+    const { user, loading } = useAuth();
     const navigate = useNavigate();
 
     const [loading, setLoading] = useState(false);
