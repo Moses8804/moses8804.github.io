@@ -46,10 +46,10 @@ export const Header = () => {
                         {/* Logo */}
                         <Link to="/" className="flex items-center gap-2" data-testid="logo-link">
                             <div className="w-10 h-10 bg-primary rounded-full flex items-center justify-center">
-                                <span className="text-primary-foreground font-bold text-lg">C</span>
+                                <span className="text-primary-foreground font-bold text-lg">O</span>
                             </div>
                             <span className="text-xl font-bold text-primary hidden sm:block" style={{ fontFamily: 'Playfair Display, serif' }}>
-                                CleanCare
+                                Octavia Beauty
                             </span>
                         </Link>
 
@@ -209,14 +209,14 @@ export const Footer = () => {
                     <div className="md:col-span-2">
                         <div className="flex items-center gap-2 mb-4">
                             <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center">
-                                <span className="text-primary font-bold text-lg">C</span>
+                                <span className="text-primary font-bold text-lg">O</span>
                             </div>
                             <span className="text-xl font-bold" style={{ fontFamily: 'Playfair Display, serif' }}>
-                                CleanCare
+                                Octavia Beauty
                             </span>
                         </div>
                         <p className="text-primary-foreground/80 text-sm max-w-md">
-                            Your trusted source for eco-friendly cleaning products, premium skincare, and sustainable life care essentials. Quality you can trust, delivered to your door.
+                            Your trusted source for eco-friendly cleaning detergents, premium skincare, and sustainable life care essentials by Octavia. Quality you can trust, delivered to your door.
                         </p>
                     </div>
 
@@ -243,7 +243,7 @@ export const Footer = () => {
                 </div>
 
                 <div className="border-t border-primary-foreground/20 mt-8 pt-8 text-center text-sm text-primary-foreground/60">
-                    <p>&copy; {new Date().getFullYear()} CleanCare Store. All rights reserved.</p>
+                    <p>&copy; {new Date().getFullYear()} Octavia Skincare Beauty Products. All rights reserved.</p>
                 </div>
             </div>
         </footer>

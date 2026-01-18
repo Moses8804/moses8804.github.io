@@ -128,7 +128,7 @@ const AdminPage = () => {
                 <div className="p-6">
                     <Link to="/" className="flex items-center gap-2">
                         <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center">
-                            <span className="text-primary font-bold text-lg">C</span>
+                            <span className="text-primary font-bold text-lg">O</span>
                         </div>
                         <span className="text-xl font-bold text-white" style={{ fontFamily: 'Playfair Display, serif' }}>
                             Admin

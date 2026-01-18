@@ -350,10 +350,10 @@ async def clear_cart(user: dict = Depends(get_current_user)):
 
 BANK_DETAILS = {
     "bank_name": "National Bank",
-    "account_name": "CleanCare Store Ltd",
+    "account_name": "Octavia Skincare Beauty Products",
     "account_number": "1234567890",
     "branch_code": "001",
-    "reference_prefix": "CC"
+    "reference_prefix": "OB"
 }
 
 @api_router.post("/orders")
@@ -552,7 +552,7 @@ async def seed_database():
 
 @api_router.get("/")
 async def root():
-    return {"message": "CleanCare Store API"}
+    return {"message": "Octavia Skincare Beauty Products API"}
 
 app.include_router(api_router)
 
