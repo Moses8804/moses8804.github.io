@@ -77,6 +77,16 @@ const OrdersPage = () => {
         });
     };
 
+    if (authLoading) {
+        return (
+            <Layout>
+                <div className="min-h-[50vh] flex items-center justify-center">
+                    <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
+                </div>
+            </Layout>
+        );
+    }
+
     if (!user) return null;
 
     return (
