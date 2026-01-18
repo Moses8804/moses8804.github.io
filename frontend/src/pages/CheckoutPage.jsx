@@ -78,7 +78,7 @@ const CheckoutPage = () => {
         } catch (error) {
             toast.error(error.response?.data?.detail || 'Failed to place order');
         } finally {
-            setLoading(false);
+            setSubmitting(false);
         }
     };
 
